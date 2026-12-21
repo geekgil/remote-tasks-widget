@@ -4,6 +4,7 @@ Widget Custom HTML para o [PhoneBox](https://github.com/ersinkoc/phonebox) que u
 
 **Status:** em concepção (BMAD Method)
 
+- **Comece por aqui (resumo executivo):** [_bmad-output/00-LEIA-PRIMEIRO.md](_bmad-output/00-LEIA-PRIMEIRO.md)
 - Plano inicial: [plano-remote-tasks-widget.md](plano-remote-tasks-widget.md)
 - Documentos de planejamento: [_bmad-output/](_bmad-output/)
 
