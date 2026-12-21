@@ -36,7 +36,7 @@ Na interface atual do **Google Auth Platform**, o botão **Publicar app** exige 
    - **Logotipo do app:** **deixe em branco** (enviar logotipo aciona verificação formal do Google)
    - **Página inicial do aplicativo:** `https://<seu-usuario>.github.io/remote-tasks-widget/`
    - **Link da Política de Privacidade:** `https://<seu-usuario>.github.io/remote-tasks-widget/privacy.html`
-   - **Domínios autorizados:** `github.io`
+   - **Domínios autorizados:** `<seu-usuario>.github.io` (ex.: `geekgil.github.io`; `github.io` puro é recusado por estar na *Public Suffix List*)
    - **Dados de contato do desenvolvedor:** seu e-mail Google
 3. Clique em **Salvar**.
 
