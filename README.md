@@ -12,3 +12,7 @@ Widget Custom HTML para o [PhoneBox](https://github.com/ersinkoc/phonebox) que u
 
 - **BMAD Method v7** (core-tools + method): ideação, PRD, UX, arquitetura e quebra em épicos e stories.
 - **Ponytail** (`/ponytail-review`): revisão de código sob demanda.
+
+## Licença
+
+[MITNC-1.0](LICENSE) (`LicenseRef-MITNC-1.0`).
