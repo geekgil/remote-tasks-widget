@@ -1,0 +1,41 @@
+# Épicos da iniciativa remote-tasks-widget (ordem de build = ordem das tabelas).
+# `id` é permanente e nunca reutilizado.
+
+[[epic]]
+id = 1
+slug = "epic-coletor-estado"
+title = "Coletor e estado estável (sync_tasks.py)"
+description = "Coleta Azure DevOps e Google Tarefas com isolamento de falhas parciais, mantém state.json seguro (0600, flock, seq_id persistente + tombstone 24 h) e publica payload <= 48 KiB em /api/push/minhas_tarefas."
+covers = ["CAP-1", "CAP-2", "CAP-3", "E01"]
+okrs = ["OKR-1", "OKR-2", "OKR-3"]
+
+[[epic]]
+id = 2
+slug = "epic-widget-html"
+title = "Widget Custom HTML seguro (widget_tasks.html)"
+description = "Fragmento HTML escuro e rolável consumindo window.phonebox.on('push', fn) e envelope { data, at, expiresAt }, com DOM seguro sem innerHTML, fila FIFO 350 ms e estados completos de erro/obsolescência."
+covers = ["CAP-3", "CAP-4", "E02"]
+okrs = ["OKR-1", "OKR-3", "OKR-4"]
+after = [{ epic = 1, needs = "contrato do payload push minhas_tarefas (schema_version 1)" }]
+
+[[epic]]
+id = 3
+slug = "epic-executor-acoes"
+title = "Executor de ações seguro (task_action.py)"
+description = "Executa ações open|done por seq_id sob flock sem shell, valida allowlist https:// antes de xdg-open, conclui tarefas no Azure/Google, grava tombstone e aciona re-sync imediato com log higienizado."
+covers = ["CAP-2", "CAP-5", "E03"]
+okrs = ["OKR-2", "OKR-4"]
+after = [{ epic = 1, needs = "contrato de config.json, state.json, seq_id e conectores base" }]
+
+[[epic]]
+id = 4
+slug = "epic-setup-docs"
+title = "Setup Linux, testes ponta a ponta e documentação"
+description = "Entrega subcomandos auth google e doctor, unidades systemd --user, templates config.json/shortcuts PhoneBox, install.sh, README fiel ao PhoneBox e validação E2E em Linux real."
+covers = ["CAP-6", "E04"]
+okrs = ["OKR-3", "OKR-4", "OKR-5"]
+after = [
+  { epic = 1, needs = "CLI sync e esquema config.json" },
+  { epic = 2, needs = "widget/widget_tasks.html validado" },
+  { epic = 3, needs = "CLI action e shortcuts abrir-tarefa/concluir-tarefa" },
+]

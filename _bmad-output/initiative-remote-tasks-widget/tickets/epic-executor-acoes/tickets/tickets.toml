@@ -1,0 +1,74 @@
+# Stories do épico E03 (epic-executor-acoes). Ordem das tabelas = ordem de build.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Guarda de URL (`url_guard.py`) com allowlist `https://` e `xdg-open`"
+description = "Implementa `url_guard.validate_url()` exigindo `https://` e host na allowlist `security.allowed_url_hosts` (sem userinfo, espaços ou controles) e helper `open_url` via `xdg-open` com `shell=False` e timeout 10 s."
+verify = "Executar `uv run pytest tests/test_url_guard.py` confirmando aceitação de `dev.azure.com`/`*.visualstudio.com`/`tasks.google.com` e rejeição de `http://`, `file://`, `javascript:` e hosts externos."
+covers = ["E03-REQ-03", "E03-REQ-04"]
+okrs = ["OKR-2"]
+invariants = ["INV-3", "INV-6"]
+context = [
+  "_bmad-output/initiative-remote-tasks-widget/tickets/epic-executor-acoes/epic-executor-acoes.md",
+  "_bmad-output/arch-remote-tasks-widget/arch-remote-tasks-widget.md",
+]
+after = ["1.1"]
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Métodos `complete()` em `AzureConnector` e `GoogleTasksConnector`"
+description = "Implementa `AzureConnector.complete()` (`complete_state_by_type` + `az boards work-item update`, `shell=False`, timeout 15 s) e `GoogleTasksConnector.complete()` (`PATCH` REST v1 `completed`, timeout 15 s, refresh `0600`)."
+verify = "Executar `uv run pytest tests/test_azure_connector.py tests/test_google_connector.py` validando mapeamento `WorkItemType -> state`, `PATCH` REST e erros `auth_expired`/timeout."
+covers = ["E03-REQ-05", "E03-REQ-06"]
+okrs = ["OKR-2"]
+invariants = ["INV-3", "INV-7"]
+context = [
+  "_bmad-output/initiative-remote-tasks-widget/tickets/epic-executor-acoes/epic-executor-acoes.md",
+  "_bmad-output/arch-remote-tasks-widget/arch-remote-tasks-widget.md",
+]
+after = ["1.3", "1.4"]
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Executor `action.py` com `seq_id`, *tombstone*, re-sync e `action.log`"
+description = "Implementa `action.py` validando `open|done` e `seq_id` `0..999999`, resolvendo sob `flock`, recusando *tombstone*/inexistente, gravando *tombstone* pós-`done`, publicando estado rápido + `run_sync()` e logando em `action.log` (`0600`)."
+verify = "Executar `uv run pytest tests/test_action.py` cobrindo argv inválido, *index shift*/*tombstone*, `open` recusado por URL, `done` com *tombstone* + re-sync e registro auditável em `action.log`."
+covers = ["E03-REQ-01", "E03-REQ-02", "E03-REQ-07", "E03-REQ-08"]
+okrs = ["OKR-2", "OKR-4"]
+invariants = ["INV-3", "INV-4", "INV-5", "INV-7", "INV-10"]
+context = [
+  "_bmad-output/initiative-remote-tasks-widget/tickets/epic-executor-acoes/epic-executor-acoes.md",
+  "_bmad-output/arch-remote-tasks-widget/arch-remote-tasks-widget.md",
+  "_bmad-output/research/phonebox-integracao.md",
+]
+after = [1, 2, "1.2", "1.5"]
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 4
+type = "story"
+title = "Gancho opcional `POST /api/notify` (desligado por padrão)"
+description = "Adiciona helper opcional de notificação em `payload.py` atrás de `notifications.enabled = false` (timeout 5 s, sem credenciais), acionado apenas em falha de `done` ou transição `ok -> auth_expired`."
+verify = "Executar `uv run pytest tests/test_payload.py tests/test_action.py` confirmando zero chamadas com `enabled = false` e envio sanitizado com `enabled = true`."
+covers = ["E03-REQ-09"]
+okrs = ["OKR-4"]
+invariants = ["INV-7"]
+context = [
+  "_bmad-output/initiative-remote-tasks-widget/tickets/epic-executor-acoes/epic-executor-acoes.md",
+  "_bmad-output/arch-remote-tasks-widget/arch-remote-tasks-widget.md",
+]
+after = [3, "1.5"]
+hitl = false
+risk = "low"
+refine = true
