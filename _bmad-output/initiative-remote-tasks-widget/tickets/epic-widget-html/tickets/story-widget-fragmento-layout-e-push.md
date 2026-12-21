@@ -35,7 +35,7 @@ Esta história cria o esqueleto autocontido de `widget/widget_tasks.html` compat
 - **E02-REQ-01 — Fragmento sem documento duplicado (`FR-18`, `AD-3`):** `widget/widget_tasks.html` shall conter apenas `<style>`, markup e `<script>`, sem `<!DOCTYPE html>`, `<html>` ou `<head>`.
 - **E02-REQ-01 — Container raiz flex (`FR-20`, `AD-3`, `EXPERIENCE.md`):** O CSS de `.rt-root` shall aplicar `display: flex; flex-direction: column; height: 100%; overflow: hidden;`.
 - **E02-REQ-01 — Sobrescrita de scroll (`FR-20`, `AD-3`, `EXPERIENCE.md`):** O CSS de `.rt-list` shall aplicar `flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; touch-action: pan-y;`.
-- **E02-REQ-01 — Chave declarada no JS (`AD-3`):** O script shall declarar a constante `PUSH_KEY = "minhas_tarefas"` com comentário explicando que o widget `type: "html"` não possui opção *Push key*.
+- **E02-REQ-01 — Chave e `WIDGET_CONFIG` declarados no JS (`AD-3`, `OQ-3`):** O script shall declarar `PUSH_KEY = "minhas_tarefas"` (comentando ausência de *Push key* na UI) e `WIDGET_CONFIG` (`source: "all" | "azure" | "google"`, `groupBy: "auto" | "list" | "type" | "none"`, `title: "auto"`), gerando as 3 variantes prontas `widget/widget_tasks.html`, `widget/widget_azure.html` e `widget/widget_google.html` alimentadas pelo mesmo backend.
 - **E02-REQ-02 — Evento real `window.phonebox.on('push')` (`FR-19`, `AD-1`):** O widget shall assinar `window.phonebox.on('push', handlePush)` (nunca `phonebox:data` nem `window.PhoneBox`) e ler `window.phonebox.data.push` na inicialização.
 - **E02-REQ-02 — Unwrap defensivo do envelope (`FR-19`, `AD-1`):** `handlePush` shall extrair `entry = pushMap && pushMap[PUSH_KEY]` e `payload = entry && entry.data`, ignorando sem exceção envelopes ausentes ou malformados.
 
@@ -63,4 +63,5 @@ Verify: Confirmar que `widget/widget_tasks.html` carrega sobre o `HTML_PRELUDE` 
 
 ## Notes
 
+- Decision: 2026-12-21 — **`OQ-3` resolvida:** `Custom HTML` não é singleton; um único backend alimenta múltiplas instâncias independentes via `WIDGET_CONFIG`.
 - Assumption: `swipe: false` e `touch-action: pan-y` seguem `UX-PRE-2` / `ARCH-PRE-1`; documentar ajuste para `pan-x pan-y` caso o usuário ative `swipe: true`.

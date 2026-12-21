@@ -4,7 +4,7 @@
 id = 1
 type = "story"
 title = "Fragmento HTML compatível com `HTML_PRELUDE`, scroll e evento `push`"
-description = "Cria a base do fragmento `widget/widget_tasks.html` (sem `<!DOCTYPE>`, `<html>` ou `<head>`), aplica `overflow-y: auto` + `touch-action: pan-y` em `.rt-list`, assina `window.phonebox.on('push', fn)` e desempacota `{ data, at, expiresAt }`."
+description = "Cria a base dos fragmentos `widget/widget_tasks.html`, `widget/widget_azure.html` e `widget/widget_google.html` (sem `<!DOCTYPE>`, `<html>` ou `<head>`), com `WIDGET_CONFIG` (`source`, `groupBy`, `title`), `overflow-y: auto` + `touch-action: pan-y` em `.rt-list`, assinatura `window.phonebox.on('push', fn)` e unwrap `{ data, at, expiresAt }`."
 verify = "Inspecionar o fragmento e confirmar que não há wrapper HTML completo, que a lista rola com `overflow-y: auto` e que `entry.data.items` é lido defensivamente."
 covers = ["E02-REQ-01", "E02-REQ-02"]
 okrs = ["OKR-1"]
@@ -26,7 +26,7 @@ refine = true
 id = 2
 type = "story"
 title = "Renderização DOM segura, tokens `DESIGN.md` e checkbox `44x44 px`"
-description = "Renderiza cabeçalho fixo (`tabular-nums`, dots `AZ`/`GT`, idade) e linhas de tarefa com `createElement`/`textContent`/`addEventListener`, checkbox `44x44 px` à esquerda não truncável, badges `AZ`/`GT` (`Azure`/`Google`), suporte `transparent` e acessibilidade básica."
+description = "Renderiza cabeçalho fixo (`tabular-nums`, dots da instância, idade), seções compactas colapsáveis (`24–26 px`, `UX-OQ-2`) e linhas com `createElement`/`textContent`/`addEventListener`, checkbox `44x44 px` aprovado à esquerda, badges `AZ`/`GT` (`Azure`/`Google`), suporte `transparent` e acessibilidade básica."
 verify = "Testar com título hostil `<img src=x onerror=alert(1)>` e string de 120 chars sem espaços: texto aparece literal, sem execução HTML e checkbox permanece `44x44 px`."
 covers = ["E02-REQ-03", "E02-REQ-07"]
 okrs = ["OKR-4"]

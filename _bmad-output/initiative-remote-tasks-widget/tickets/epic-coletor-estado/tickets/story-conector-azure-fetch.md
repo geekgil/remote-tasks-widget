@@ -28,9 +28,9 @@ Esta história implementa `AzureConnector.fetch()` em `src/phonebox_tasks/connec
 
 ## Requirements
 
-- **E01-REQ-05 — Query WIQL sem shell (`FR-1`, `NFR-2`, `AD-6`):** `AzureConnector.fetch` shall invocar `[cli_path, "boards", "query", "--wiql", wiql, "--output", "json"]` com `shell=False` e timeout de `20 s`.
-- **E01-REQ-05 — Mapeamento por `WorkItemType` (`FR-3`, `AD-6`):** `AzureConnector.fetch` shall gerar WIQL padrão excluindo estados terminais de `complete_state_by_type` e `extra_excluded_states` (ou usar `azure.wiql` configurado) e normalizar `FetchedTask` com `url`, `title`, `subtitle` e `work_item_type`.
-- **E01-REQ-05 — Filtro defensivo pós-query (`FR-3`, `AD-6`):** `AzureConnector.fetch` shall descartar itens já em estado terminal conforme o mapa `complete_state_by_type` e fallback `default_complete_state`.
+- **E01-REQ-05 — Query WIQL sem shell (`FR-1`, `NFR-2`, `AD-6`, `OQ-1`):** `AzureConnector.fetch` shall invocar `[cli_path, "boards", "query", "--detect", "false", "--project", "", "--wiql", wiql, "--output", "json"]` (quando `projects: []` para todos os projetos da org, ou `--project` / WIQL `[System.TeamProject] IN (...)` se `projects` preenchido) com `shell=False` e timeout de `20 s`, **parseando exclusivamente `stdout`** (pois o `az` emite `WARNING: Auto-detect was enabled...` fora de um repo git do ADO).
+- **E01-REQ-05 — Filtro de tipos e URL por projeto (`FR-3`, `AD-6`, `OQ-1`):** `AzureConnector.fetch` shall filtrar `include_work_item_types` (padrão `["Task", "Deliverable", "Bug"]`), excluir `exclude_states` (padrão `["Closed", "Done", "Removed"]`) e construir a URL de abertura por item com `System.TeamProject` codificado via `urllib.parse.quote(project, safe="")` (`{org_url}/{encoded_project}/_workitems/edit/{id}`).
+- **E01-REQ-05 — Filtro defensivo pós-query (`FR-3`, `AD-6`):** `AzureConnector.fetch` shall descartar itens já em estado terminal conforme `exclude_states`, `complete_state_by_type` e fallback `default_complete_state: "Closed"`.
 - **E01-REQ-05 — Classificação de erros (`FR-8`, `AD-6`):** IF `stderr` contiver `az login`, `AADSTS`, `TF400813`, `401` ou `Unauthorized`, THEN `AzureConnector.fetch` shall levantar `ConnectorError("auth_expired", resumo_higienizado)`.
 - **E01-REQ-05 — Timeout e payload inválido (`FR-8`, `AD-6`):** IF `subprocess.TimeoutExpired` ou JSON inválido ocorrer, THEN `AzureConnector.fetch` shall levantar `ConnectorError("timeout" | "invalid_payload", resumo_higienizado)`.
 
@@ -43,7 +43,7 @@ Esta história implementa `AzureConnector.fetch()` em `src/phonebox_tasks/connec
 
 | Case / ID | Input / Condition | Expected Observable Output | Check Method |
 | --- | --- | --- | --- |
-| E01-REQ-05 (ok) | Mock `az` retorna 3 work items (1 já `Done`, 2 ativos) | Retorna 2 `FetchedTask` normalizados com `source="azure"` e `url` correta | `pytest tests/test_azure_connector.py` |
+| E01-REQ-05 (ok) | Mock `az` retorna 3 work items (1 `Closed`, 1 `Project` container, 1 `Task` em projeto com espaço) e emite warning de auto-detect em `stderr` | Parseia só `stdout`, descarta `Closed` e `Project`, retorna 1 `FetchedTask` com URL `urllib.parse.quote` | `pytest tests/test_azure_connector.py` |
 | E01-REQ-05 (auth) | Mock `az` retorna exit 1 com `AADSTS700082` | Levanta `ConnectorError` com `code="auth_expired"` e resumo `<= 90` chars | `pytest tests/test_azure_connector.py` |
 | E01-REQ-05 (timeout) | Mock `az` dispara `TimeoutExpired(20)` | Levanta `ConnectorError` com `code="timeout"` | `pytest tests/test_azure_connector.py` |
 
@@ -57,5 +57,4 @@ Verify: Executar `uv run pytest tests/test_azure_connector.py` com 100% de aprov
 
 ## Notes
 
-- Open question: **OQ-1 (Gil)** — Confirmar process template, estados exatos por `WorkItemType` (`Done`/`Closed`/`Resolved`) e necessidade de múltiplos projetos/orgs no Azure DevOps antes de preencher o `config.json` real.
-- Assumption: Default `default_complete_state = "Done"` e projeto único permitem implementação e testes offline completos desde já.
+- Decision: 2026-12-21 — **`OQ-1` resolvida:** org única (`https://sua-org.visualstudio.com` ou `https://dev.azure.com/sua-org`), `projects: []` (`--detect false --project ""`) ou filtro via WIQL, `include_work_item_types: ["Task", "Deliverable", "Bug"]`, `exclude_states: ["Closed", "Done", "Removed"]`, `default_complete_state: "Closed"` e URL por item com `urllib.parse.quote`. (Usar apenas orgs/projetos genéricos em testes e docs.)

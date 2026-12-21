@@ -35,7 +35,7 @@ Esta história completa os 9 estados visuais do `widget/widget_tasks.html` (carr
 ## Requirements
 
 - **E02-REQ-05 — Carregando, vazio e erro total (`FR-23`, `EXPERIENCE.md`):** O widget shall distinguir `entry === undefined` (`Aguardando primeira sincronização…`), `items=[]` com fontes saudáveis (`Tudo em dia`) e `items=[]` com ambas as fontes em `error`/`auth_expired` (`Sem conexão com as fontes`).
-- **E02-REQ-05 — Banners de falha parcial (`FR-23`, `EXPERIENCE.md`):** IF `sources.<f>.status` for `auth_expired` ou `error`, THEN o widget shall exibir banner compacto por fonte mantendo itens saudáveis e em cache visíveis (`error_summary` truncado em `90` chars).
+- **E02-REQ-05 — Banners de falha parcial filtrados por instância (`FR-23`, `FR-24b`, `EXPERIENCE.md`):** IF `sources.<f>.status` for `auth_expired` ou `error`, THEN o widget shall exibir banner compacto apenas para a(s) fonte(s) incluída(s) em `WIDGET_CONFIG.source`, mantendo itens saudáveis e em cache visíveis (`error_summary` truncado em `90` chars).
 - **E02-REQ-05 — Cálculo de `stale` (`FR-23`, `NFR-5`, `EXPERIENCE.md`):** O widget shall recalcular a idade relativa em intervalo `>= 30 s` usando `refAt = Math.min(entry.at, generated_at_ms)` e exibir aviso `stale` quando `Date.now() - refAt > 3 * sync_interval_s * 1000` ou `entry.expiresAt <= Date.now()`.
 - **E02-REQ-06 — Rodapé de truncamento (`FR-24`, `EXPERIENCE.md`):** IF `payload.truncated === true`, THEN o widget shall exibir `+{omitted_count} tarefas omitidas` (singular `+1 tarefa omitida`).
 - **E02-REQ-08 (OKR-1, OKR-3) — Suíte `widget_check.test.mjs`:** `tests/widget_check.test.mjs` shall extrair CSS e `<script>` de `widget/widget_tasks.html`, falhar em ocorrências de `innerHTML`/`outerHTML`/`insertAdjacentHTML`/`document.write`/`onclick=`/`<!DOCTYPE`/`phonebox:data`/`window.PhoneBox`, confirmar `overflow-y: auto` e exercitar unwrap, FIFO `350 ms`, `stale` e erro parcial via `node:vm`.
@@ -65,5 +65,5 @@ Verify: Executar `node --test tests/widget_check.test.mjs` com 100% de aprovaç�
 
 ## Notes
 
-- Open question: **OQ-3 / UX-OQ-1 (Gil)** — Confirmar se `due_date` e filtros por origem permanecem fora da v1.
-- Open question: **UX-OQ-3 (Gil)** — Confirmar dimensões reais de grid do widget no Android durante a validação `4.3`.
+- Decision: 2026-12-21 — **`OQ-3` / `UX-OQ-1` resolvidas:** fila enxuta na v1 (`due_date`/filtros inline ficam para pós-v1); múltiplas instâncias independentes (`widget_tasks.html`, `widget_azure.html`, `widget_google.html`) cobrem a separação visual.
+- Decision: 2026-12-21 — **`UX-OQ-3` resolvida:** uso sempre em landscape (Galaxy Tab S6 Lite, Redmi Note 10S, Motorola Edge 60 Pro — ~360–412 dp de altura lógica).

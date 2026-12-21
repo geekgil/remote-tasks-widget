@@ -3,7 +3,7 @@
 Bem-vindo de volta do almoço, Gil! ☕  
 Enquanto você estava fora, o repositório público foi configurado, o **BMAD Method v7.2.1** e o **Ponytail 5.4.0** foram instalados, o código-fonte real do **PhoneBox** foi auditado e todas as fases de concepção rodaram em modo autônomo (`headless`).
 
-> **Status geral:** Concepção completa em `draft` / `partial` (aguardando apenas sua validação rápida das premissas e perguntas em aberto abaixo antes de começar a codificar a Story `1.1`).
+> **Status geral:** **`final`** — todas as decisões do Gil (`OQ-1`..`OQ-6`, `UX-OQ-1`..`UX-OQ-4`), o mapeamento local (`PhoneBoxAgent 0.11.8` / `COSMIC Wayland` / `az 2.94.1`), a licença **`MITNC-1.0`** ([LICENSE](../LICENSE)) e o guia [docs/google-oauth-setup.md](../docs/google-oauth-setup.md) foram consolidados em todos os documentos e tickets (`trace clean: True`). Pronto para iniciar a implementação pela **Story `1.1`**!
 
 ---
 
@@ -12,8 +12,8 @@ Enquanto você estava fora, o repositório público foi configurado, o **BMAD Me
 O **Remote Tasks Widget** é uma ponte local-first de três camadas para Linux que unifica suas tarefas do **Azure DevOps** (trabalho) e do **Google Tarefas** (pessoal) em um único widget **Custom HTML** no desk panel do **PhoneBox**, sem expor credenciais no WebView do celular:
 
 1. **Coletor (`sync.py`, via `systemd --user` timer a cada 2 min):** busca Azure DevOps (`az boards` CLI) e Google Tarefas (`google-auth` + REST `urllib.request`, sem `google-auth-httplib2`), isola falhas por fonte, persiste o mapa de IDs inteiros monotônicos (`seq_id` `0..999999`, *tombstone* 24 h) em `~/.local/state/phonebox-tasks/state.json` (`0600`, `flock` + escrita atômica) e envia até `48 KiB` via `POST http://127.0.0.1:8765/api/push/minhas_tarefas`.
-2. **Widget Custom HTML (`widget_tasks.html`):** fragmento HTML dark-first sem `<!DOCTYPE html>`, com `overflow-y: auto`, `touch-action: pan-y`, leitura segura do envelope `{ data, at, expiresAt }` via `window.phonebox.on('push', fn)`, renderização 100% livre de XSS (`createElement` + `textContent` + `addEventListener`), alvos de toque de `44×44 px` e fila FIFO cliente de `350 ms` contra descarte de toques rápidos.
-3. **Executor de Ações (`action.py`, via shortcuts `abrir-tarefa` / `concluir-tarefa`):** recebe apenas o inteiro validado `{value}` sem shell (`UseShellExecute = false`), valida URL `https://` contra allowlist antes de chamar `xdg-open`, conclui a tarefa na origem correta, grava *tombstone*, atualiza `action.log` sanitizado e dispara re-sync imediato.
+2. **Widget Custom HTML (`widget_tasks.html`, `widget_azure.html`, `widget_google.html`):** fragmento HTML dark-first sem `<!DOCTYPE html>`, com `WIDGET_CONFIG` (`source`, `groupBy`, `title`), seções compactas colapsáveis por lista (`24–26 px` para uso em paisagem), `overflow-y: auto`, `touch-action: pan-y`, leitura segura do envelope `{ data, at, expiresAt }` via `window.phonebox.on('push', fn)`, renderização 100% livre de XSS (`createElement` + `textContent` + `addEventListener`), checkbox `44×44 px` à esquerda e fila FIFO cliente de `350 ms` contra descarte de toques rápidos.
+3. **Executor de Ações (`action.py`, via shortcuts `abrir-tarefa` / `concluir-tarefa`):** recebe apenas o inteiro validado `{value}` sem shell (`UseShellExecute = false`), valida URL `https://` contra allowlist antes de chamar `xdg-open`, conclui na origem correta (`"Closed"` padrão no Azure; `tasklist_id` real no Google), grava *tombstone*, atualiza `action.log` sanitizado, envia notificações vistosas (`POST /api/notify`, `enabled = true`) em falhas e dispara re-sync imediato.
 
 ---
 
@@ -26,8 +26,10 @@ O **Remote Tasks Widget** é uma ponte local-first de três camadas para Linux q
 | 2 | **Product Brief (Mary)** | [brief-remote-tasks-widget.md](brief-remote-tasks-widget/brief-remote-tasks-widget.md) | [brief-remote-tasks-widget.html](brief-remote-tasks-widget/brief-remote-tasks-widget.html) |
 | 3 | **PRD (John)** | [prd-remote-tasks-widget.md](prd-remote-tasks-widget/prd-remote-tasks-widget.md) | [prd-remote-tasks-widget.html](prd-remote-tasks-widget/prd-remote-tasks-widget.html) |
 | 4 | **UX Quick Spec (Sally)** | [ux-remote-tasks-widget.md](ux-remote-tasks-widget/ux-remote-tasks-widget.md) | [EXPERIENCE.md](ux-remote-tasks-widget/EXPERIENCE.md) · [DESIGN.md](ux-remote-tasks-widget/DESIGN.md) · [Mockup interativo](ux-remote-tasks-widget/mockups/widget-states-preview.html) |
-| 5 | **Arquitetura (Winston)** | [arch-remote-tasks-widget.md](arch-remote-tasks-widget/arch-remote-tasks-widget.md) | 9 ADRs (`AD-1`..`AD-9`) |
+| 5 | **Arquitetura (Winston)** | [arch-remote-tasks-widget.md](arch-remote-tasks-widget/arch-remote-tasks-widget.md) | 9 ADRs (`AD-1`..`AD-9`) · `status: final` |
 | 6 | **Iniciativa, Épicos & Stories (Sofia)** | [initiative-remote-tasks-widget.md](initiative-remote-tasks-widget/initiative-remote-tasks-widget.md) | 4 épicos · 16 stories refinadas (`trace clean: True`) |
+| 7 | **Setup Google Cloud OAuth2** | [google-oauth-setup.md](../docs/google-oauth-setup.md) | Alerta 7 dias (*Testing* vs *In production*) |
+| 8 | **Licença** | [LICENSE](../LICENSE) | `MITNC-1.0` |
 
 ### Épicos no Ticket Store Local
 
@@ -57,51 +59,37 @@ Auditar `.research/phonebox` antes de planejar evitou **4 bugs bloqueadores** e 
 
 ---
 
-## 4. Decisões, Perguntas em Aberto e Premissas Consolidadas
+## 4. Decisões Fechadas do Gil (`2026-12-21`)
 
-Responda aos itens abaixo (especialmente os **6 primeiros**) para destravar a validação real e personalizar o `config.json`:
+Todas as perguntas em aberto foram respondidas e propagadas para Brief, PRD, UX, Arquitetura, Mockup e Tickets:
 
-### Perguntas em Aberto (para você decidir)
+| ID | Tema | Decisão final |
+| --- | --- | --- |
+| **`OQ-1`** | **Azure DevOps** | Organização única (`https://sua-org.visualstudio.com` ou `https://dev.azure.com/sua-org`), todos os projetos (`projects: []`, `--detect false --project ""`) ou filtro `projects: ["Meu Projeto"]`; URL por item com `urllib.parse.quote(project, safe="")`; conclusão padrão **`"Closed"`** (`complete_state_by_type` opcional); `include_work_item_types: ["Task", "Deliverable", "Bug"]`; `exclude_states: ["Closed", "Done", "Removed"]`; sempre parsear apenas `stdout`. |
+| **`OQ-2` + `UX-OQ-2`** | **Google Tarefas** | Consulta `GET /tasks/v1/users/@me/lists` com `lists: ["*"]` (todas as listas por padrão); persiste `tasklist_id` e `list_title` em `state.json` (para concluir no `tasklist_id` real!); widget agrupa com cabeçalhos de seção compactos (`24–26 px`) colapsáveis ao toque. |
+| **`OQ-3`** | **Múltiplas instâncias** | Confirmado no PhoneBox: `Custom HTML` não é singleton. **1 backend único** alimenta múltiplas instâncias via `WIDGET_CONFIG` (`source`, `groupBy`, `title`), com 3 variantes prontas (`widget_tasks.html`, `widget_azure.html`, `widget_google.html`). Banners filtram apenas a(s) fonte(s) da instância. `due_date`/filtros inline ficam para pós-v1. |
+| **`OQ-4`** | **Notificações vistosas** | `notifications.enabled = true` por padrão via `POST /api/notify` com `{"title", "text", "level": "error", "sound": true, "vibrate": true, "wake": true, "seconds": 12}` (toast vermelho 12 s, som forçado, vibração dupla intensa, acorda tela noturna por 30 s + notas). Imediato em falhas de ação (`done`/`open`) e cooldown anti-spam de **6 h** em `auth_expired`. |
+| **`OQ-5`** | **Ambiente Linux** | Mapeado localmente: `PhoneBoxAgent 0.11.8` (`~/.local/share/PhoneBox/app/PhoneBoxAgent`), `systemd --user` (`phonebox.service`, `After=graphical-session.target`), porta `8765` (`lan.enabled: true`), **COSMIC Wayland** (`WAYLAND_DISPLAY=wayland-1`, `DISPLAY=:1`, `DBUS_SESSION_BUS_ADDRESS` e `PATH` herdados), `az` CLI `2.94.1` + `azure-devops 1.0.11`. |
+| **`OQ-6`** | **Google Cloud Console** | Guia completo criado em [docs/google-oauth-setup.md](../docs/google-oauth-setup.md) (incluindo dica para mudar de *Testing* para *In production*). |
+| **`OQ-7`** | **Faixa `seq_id`** | Fixado em `AD-4`: `0..999999`, *tombstone* de 24 h e wrap circular pulando ativos e *tombstones* recentes. |
+| **`UX-OQ-3`** | **Landscape + devices** | Uso sempre em **paisagem** no **Galaxy Tab S6 Lite** (ótimo para 2 cards lado a lado), **Redmi Note 10S** e **Motorola Edge 60 Pro** (~360–412 dp de altura lógica em landscape). |
+| **`UX-OQ-4`** | **Checkbox** | À **esquerda** (`44×44 px`), aprovado como no mockup. |
+| **Licença** | **Repositório público** | **`MITNC-1.0`** ([LICENSE](../LICENSE)). *(Nunca commitar org/projeto/IDs reais do ADO!)* |
 
-1. **`OQ-1` (Azure DevOps — antes de `1.3`/`3.2` real):** Qual é o *process template* e o estado exato de conclusão por `WorkItemType` no seu board (`Done`, `Closed`, `Resolved` ou outro)? Precisa de múltiplos projetos/organizações já na v1? *(Padrão adotado: 1 org/projeto com mapa configurável `complete_state_by_type`.)*
-2. **`OQ-2` (Google Tarefas — antes de `1.4` real):** Na v1 basta a lista `@default` ou você quer puxar múltiplas listas (ex.: Compras, Pessoal, Estudos)? *(Padrão adotado: `@default`, com campo de listas extensível no `config.json`.)*
-3. **`OQ-3` / `UX-OQ-1` (Escopo visual v1 vs pós-v1):** Quer data de vencimento (*due date*), prioridade ou filtros rápidos por origem (`Todas / AZ / GT`) já na v1, ou prefere começar com a fila unificada enxuta? *(Padrão adotado: fila enxuta na v1; vencimento/filtros pós-v1.)*
-4. **`OQ-4` (Notificações no celular — `E03`/`3.4`):** Quer habilitar `POST /api/notify` no celular quando houver erro crítico (`auth_expired`, falha em `done`) ou ficar só com banner no widget + log local? *(Padrão adotado: `notifications.enabled = false`, gancho pronto atrás de flag.)*
-5. **`OQ-5` (Ambiente PhoneBox Linux — antes de `4.3`):** Qual versão do `PhoneBox.Agent` está instalada no seu Linux e como ela inicia (`systemctl --user`, launcher desktop ou manual)?
-6. **`OQ-6` (Google Cloud Console — antes de `4.3`):** Você já tem projeto com OAuth2 Desktop ativado para a Google Tasks API, ou prefere um passo a passo completo no `README.md`?
-7. **`UX-OQ-3` (Grid Android):** Qual o tamanho real de grid/resolução lógica do widget no seu celular (`w:3 h:2`, `w:4 h:3`, retrato ou paisagem)? *(O mockup já inclui toggle compacto `<260px`.)*
-8. **`UX-OQ-4` (Posição do checkbox):** Prefere o checkbox de concluir à **esquerda** (padrão checklist nativo do PhoneBox — default adotado) ou à **direita** (mais perto do polegar direito)?
-9. **`UX-OQ-2` (Exibição de múltiplas listas Google):** Se ativar múltiplas listas na v1, prefere o nome da lista no subtítulo ou agrupamento por lista?
-10. **Decisão de repositório — `LICENSE`:** O repositório público está sem arquivo `LICENSE` (o PhoneBox é MIT). Quer adicionar licença **MIT**?
-11. **Decisão de processo — Ponytail sempre ligado:** O Ponytail foi instalado globalmente para uso sob demanda (`/ponytail-review`, `/ponytail-audit`), **sem** copiar o `AGENTS.md` dele para o repo. Deseja manter assim ou ativar as regras sempre ligadas depois?
+### Premissas técnicas vigentes (`[ASSUMPTION]`)
 
-> *(Nota: `OQ-7` do PRD — faixa e reciclagem de `seq_id` — já foi fechada por Winston em `AD-4`: `0..999999`, tombstone de 24 h e wrap circular seguro.)*
-
-### Premissas Inferidas pelos Agentes (`[ASSUMPTION]`)
-
-12. **`PRE-1`:** O principal atrito diário é alternar entre Azure DevOps (trabalho) e Google Tarefas (pessoal) no Linux.
-13. **`PRE-2` / `PRD-PRE-2` / `PRE-6`:** A v1 suporta exclusivamente Linux, como repo open source simples (sem pacotes `.deb`/`.rpm` ou suporte comercial).
-14. **`PRE-3`:** 2 semanas de uso contínuo é um bom horizonte para validar a utilidade pessoal do widget.
-15. **`PRE-4`:** Intervalo de sync de `2 min` equilibra frescor e baixo consumo.
-16. **`PRE-5`:** V1 consulta `@default` no Google e work items atribuídos a `@me` não concluídos no Azure.
-17. **`PRD-PRE-1`:** Faixas de metas `OKR-1..OKR-5` refletem expectativas pessoais realistas.
-18. **`PRD-PRE-3` / `ARCH-PRE-4`:** URLs abertas via `xdg-open` usam exclusivamente `https://` com allowlist padrão `dev.azure.com`, `*.visualstudio.com` e `tasks.google.com` (extensível no `config.json`).
-19. **`PRD-PRE-4`:** Gancho `POST /api/notify` desligado por padrão até resposta de `OQ-4`.
-20. **`PRD-PRE-5`:** Ambiente Linux possui Python >= `3.10` (nesta máquina: `Python 3.12.3`).
-21. **`PRD-PRE-6` / `ARCH-PRE-3`:** Google Tasks usa `google-auth` + `google-auth-oauthlib` + REST v1 via `urllib.request` em venv via `uv` (evitando `google-api-python-client` e o depreciado `google-auth-httplib2 0.4.4`).
-22. **`UX-PRE-1`:** Paleta dark-first compatível com o PhoneBox (`#06080b` / `#eef2f6`) e suporte a `transparent: false` e `true`.
-23. **`UX-PRE-2` / `ARCH-PRE-1`:** `swipe: false` como padrão com `touch-action: pan-y` para evitar troca acidental de página durante scroll vertical.
-24. **`UX-PRE-3`:** Checkbox isolado à esquerda com `44×44 px` (`flex: 0 0 44px`).
-25. **`UX-PRE-4`:** Acessibilidade pragmática (`button`, `aria-label`, `role=status`, `:focus-visible`, `prefers-reduced-motion`).
-26. **`ARCH-PRE-2`:** `credentials.json` e `token.json` com permissão permissiva geram alerta e validação/correção para `0600`.
+- **`PRE-1`..`PRE-6` / `PRD-PRE-2` / `PRD-PRE-5`:** foco em Linux com Python `>= 3.10` (`3.12.3` local), sync a cada `2 min`, 2 semanas de uso para validação (`OKR-4`).
+- **`PRD-PRE-3` / `ARCH-PRE-4`:** `https://` estrito com allowlist padrão `dev.azure.com`, `*.visualstudio.com`, `tasks.google.com`.
+- **`ARCH-PRE-3`:** Google Tasks via `google-auth` + `google-auth-oauthlib` + REST v1 com `urllib.request` (sem o depreciado `google-auth-httplib2`).
+- **`UX-PRE-1` / `UX-PRE-2` / `ARCH-PRE-1`:** dark-first (`#06080b` / `#eef2f6`), `transparent: false|true`, `swipe: false` com `touch-action: pan-y`.
+- **`ARCH-PRE-2`:** alerta e correção `0600` para `credentials.json`/`token.json`.
 
 ---
 
 ## 5. Próximos Passos Recomendados (BMAD + Ponytail)
 
-1. **Validar as perguntas `1`–`11` acima** (pode responder direto no chat, ex.: `"OQ-1: Agile/Closed para Bug, Done para PBI; OQ-2: só @default; ..."`).
-2. **Ajustar tickets se necessário** com Sofia (`bmad-agent-po`) caso alguma resposta mude o escopo.
-3. **Abrir o [mockup interativo](ux-remote-tasks-widget/mockups/widget-states-preview.html)** no navegador para aprovar o visual dos 8 estados.
-4. **Iniciar a implementação pela Story `1.1`** ([story-configuracao-e-logging-seguro.md](initiative-remote-tasks-widget/tickets/epic-coletor-estado/tickets/story-configuracao-e-logging-seguro.md)) usando `bmad-build` (ou Amelia / `bmad-agent-dev`).
-5. **Revisar cada PR/diff com o Ponytail** rodando `/ponytail-review` (ou `/ponytail-audit` ao fechar cada épico).
-6. **Criar o `AGENTS.md` da repo** com `bmad-project-context` assim que o primeiro esqueleto de código (`src/`, `tests/`) estiver no lugar.
+1. **Abrir o [mockup interativo](ux-remote-tasks-widget/mockups/widget-states-preview.html)** atualizado no navegador para conferir as 3 variantes (`all | azure | google`) e as seções colapsáveis por lista.
+2. **Iniciar a implementação pela Story `1.1`** ([story-configuracao-e-logging-seguro.md](initiative-remote-tasks-widget/tickets/epic-coletor-estado/tickets/story-configuracao-e-logging-seguro.md)) usando `bmad-build` (ou Amelia / `bmad-agent-dev`).
+3. **⚠️ Lembrete importante logo após a Story `1.1`:** rodar **`bmad-project-context`** assim que o primeiro esqueleto de código (`pyproject.toml`, `src/`, `tests/`) existir para gerar o `AGENTS.md` da repo.
+4. **Revisar cada PR/diff com o Ponytail** rodando `/ponytail-review` (ou `/ponytail-audit` ao fechar cada épico).
+5. **Configurar o OAuth2 Google** seguindo [docs/google-oauth-setup.md](../docs/google-oauth-setup.md) antes da validação E2E (`Story 4.3`).

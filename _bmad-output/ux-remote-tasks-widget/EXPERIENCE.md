@@ -1,6 +1,6 @@
 ---
 name: "Remote Tasks Widget"
-status: draft
+status: final
 sources:
   - "../research/phonebox-integracao.md"
   - "../brief-remote-tasks-widget/brief-remote-tasks-widget.md"
@@ -15,7 +15,15 @@ updated: "2026-12-21"
 
 ## Fundamento e superfícies
 
-Superfície única: widget **Custom HTML** (`type: "html"`) em smartphone Android de mesa rodando **PhoneBox** (landscape ou portrait compacto, leitura a ~60–90 cm).
+Superfície: widget **Custom HTML** (`type: "html"`, aceita múltiplas instâncias independentes!) sempre em **paisagem (landscape)** no **Galaxy Tab S6 Lite** (ideal para 2 cards lado a lado: ADO + Google), **Redmi Note 10S** e **Motorola Edge 60 Pro** (~360–412 dp de altura lógica em landscape, leitura a ~60–90 cm).
+
+### Configuração por instância (`WIDGET_CONFIG`)
+
+No topo do `<script>` do widget, um único objeto controla a visualização sem duplicar backend nem chaves de push:
+- `source`: `"all" | "azure" | "google"` (variantes prontas: `widget_tasks.html`, `widget_azure.html`, `widget_google.html`).
+- `groupBy`: `"auto" | "list" | "type" | "none"` (`"auto"` agrupa por lista no Google e não agrupa no unificado/Azure quando desnecessário).
+- `title`: `"auto"` (resolve para `"Tarefas"`, `"Azure DevOps"` ou `"Google Tarefas"`) ou string personalizada.
+- **Banners filtrados:** erros/alertas de `sources.azure` só aparecem em instâncias que incluem `azure`, e `sources.google` só em instâncias que incluem `google`.
 
 | Superfície / Opção real do PhoneBox | Valor / Comportamento | Regra de UX |
 |---|---|---|
@@ -40,7 +48,8 @@ A visualização prioriza **ler a tarefa em 1 segundo** e **tocar no alvo certo 
    - Cálculo da idade: `refAt = Math.min(entry.at || Infinity, parsedGeneratedAtMs || Infinity)`. Recálculo leve a cada `30 s` (`NFR-5` — nunca polling `< 30 s`).
 2. **Zona de banners (0 a 2 faixas compactas):** exibida apenas em `stale`, `error`, `auth_expired` ou erro de ação otimista sem confirmação.
 3. **Lista rolável (`.rt-list`):**
-   - **Checkbox à direita ou à esquerda?** Checkbox **à esquerda** com `44×44 px` de área de toque e borda sutil separando do corpo? `[ASSUMPTION: UX-PRE-3]` — **Definido:** checkbox à **esquerda** (padrão visual de checklist nativo do PhoneBox em `style.css:1481`), com `flex: 0 0 44px; min-width: 44px;` e `margin-right` separando a zona clicável do corpo (`abrir-tarefa`). Ele **nunca** é truncado, espremido ou ocultado em nenhuma largura.
+   - **Cabeçalhos de seção colapsáveis (`UX-OQ-2` Opção 2):** quando `groupBy` estiver ativo (`list` ou `type`, e em `auto` para `source: "google"`), cada grupo exibe um cabeçalho `<button type="button">` compacto (`24–26 px` de altura, ex.: `▾ ESTUDOS (2)`, `▸ PESSOAL (4)`). Tocar no cabeçalho recolhe/expande as tarefas daquele grupo para economizar altura em telas landscape (~360–412 dp).
+   - **Checkbox aprovado à esquerda (`UX-OQ-4`):** checkbox **à esquerda** com `44×44 px` de área de toque e borda sutil separando do corpo (padrão visual de checklist nativo do PhoneBox em `style.css:1481`), com `flex: 0 0 44px; min-width: 44px;` e `margin-right` separando a zona clicável do corpo (`abrir-tarefa`). Ele **nunca** é truncado, espremido ou ocultado em nenhuma largura.
    - **Corpo da tarefa (`flex: 1; min-width: 0;`):**
      - Linha 1: título da tarefa (`15px`, peso `500`, máx. 2 linhas com `line-clamp: 2`).
      - Linha 2: badge de origem (`AZ`/`Azure` ou `GT`/`Google`) + subtítulo contextual (estado no Azure DevOps ou nome da lista no Google, máx. 1 linha truncada com `ellipsis`).

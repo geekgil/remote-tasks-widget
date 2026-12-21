@@ -57,7 +57,7 @@ Um usuário Linux com PhoneBox, `az` e `credentials.json` instala, diagnostica e
 - **E04-REQ-01 — Templates `systemd --user` (`FR-26`, `NFR-4`, `AD-8`):** O repositório shall fornecer `systemd/phonebox-tasks-sync.service` (`oneshot`, `PATH` explícito, `TimeoutStartSec=45s`) e `.timer` (`OnBootSec=30s`, `OnUnitActiveSec=2min`, `Persistent=true`, `AccuracySec=15s`).
 - **E04-REQ-02 — Exemplos de config e shortcuts (`FR-27`, `INV-10`, `AD-2`):** O repositório shall fornecer `config/config.example.json` e `config/phonebox-shortcuts.example.json` com `abrir-tarefa`/`concluir-tarefa`, `cmd`/`args` separados, `{value}` isolado e `min: 0, max: 999999, step: 1`.
 - **E04-REQ-03 — CLI `auth google`, `doctor` e `install.sh` (`AD-7`, `AD-8`, `NFR-1`, `NFR-9`, `OKR-5`):** `cli.py` shall expor `sync`, `action`, `auth google` (token `0600` interativo) e `doctor` (checa Python, `0600`/`0700`, `127.0.0.1:<port>`, `az`, `token.json`, vars gráficas e shortcuts), acompanhado de `scripts/install.sh` idempotente.
-- **E04-REQ-04 — README fiel ao PhoneBox (`FR-28`, `NFR-9`, `OKR-5`):** `README.md` shall documentar passo a passo sem *Push key* no `Custom HTML`, `Id` read-only na UI web, OAuth2 Desktop no GCP (`OQ-6`), fallback `cron`, troubleshooting `DISPLAY`/`WAYLAND_DISPLAY`/`DBUS_SESSION_BUS_ADDRESS`/`PATH` e nota sobre `swipe: true`.
+- **E04-REQ-04 — README fiel ao PhoneBox (`FR-28`, `NFR-9`, `OKR-5`):** `README.md` shall documentar passo a passo sem *Push key* no `Custom HTML`, `Id` read-only na UI web, múltiplas instâncias (`widget_tasks.html`, `widget_azure.html`, `widget_google.html`), link para `docs/google-oauth-setup.md` (`OQ-6`), licença `MITNC-1.0`, fallback `cron`, troubleshooting `DISPLAY`/`WAYLAND_DISPLAY`/`DBUS_SESSION_BUS_ADDRESS`/`PATH` (`COSMIC Wayland`) e nota sobre `swipe: true`.
 - **E04-REQ-05 — Suíte integrada offline (`NFR-7`, `OKR-3`):** A execução conjunta de `uv run pytest` e `node --test tests/widget_check.test.mjs` shall passar sem internet nem PhoneBox ativo, cobrindo falha parcial e segurança.
 - **E04-REQ-06 (OKR-4, OKR-5) — Validação E2E em Linux real (`hitl: true`):** Uma pessoa shall executar o checklist completo em estação Linux com PhoneBox ativo, confirmando `open`, `done` com *tombstone*, falha parcial e tempo de setup `<= 30 min`.
 
@@ -91,5 +91,5 @@ Um usuário Linux com PhoneBox, `az` e `credentials.json` instala, diagnostica e
 
 ## Notes
 
-- Open question: **OQ-5 (Gil)** — Confirmar versão do `PhoneBox.Agent` instalada e forma de inicialização (`systemctl --user`, launcher desktop ou manual) antes de `4.3`.
-- Open question: **OQ-6 (Gil)** — Confirmar se já existe projeto OAuth2 Desktop no Google Cloud Console (README já cobrirá criação completa).
+- Decision: 2026-12-21 — **`OQ-5` resolvida (mapeamento local):** `PhoneBoxAgent 0.11.8` em `~/.local/share/PhoneBox/app/PhoneBoxAgent`, `systemd --user` (`phonebox.service`, `After=graphical-session.target`), porta `8765` (`lan.enabled: true`), **COSMIC Wayland** (`WAYLAND_DISPLAY=wayland-1`, `DISPLAY=:1`, `DBUS_SESSION_BUS_ADDRESS`, `PATH`), `az` CLI `2.94.1` + `azure-devops 1.0.11`.
+- Decision: 2026-12-21 — **`OQ-6` resolvida:** guia completo já criado em `docs/google-oauth-setup.md` (incluindo alerta de 7 dias *Testing* vs *In production*).

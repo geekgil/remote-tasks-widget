@@ -41,7 +41,7 @@ refine = true
 id = 3
 type = "story"
 title = "Conector Azure DevOps (`fetch` via `az boards query`)"
-description = "Implementa `AzureConnector.fetch()` chamando `az boards query --wiql` com `shell=False`, timeout 20 s, filtro por `WorkItemType` e classificação de erros `auth_expired`/`timeout`/`cli_error`."
+description = "Implementa `AzureConnector.fetch()` chamando `az boards query --detect false --project \"\"` (`projects: []`) com `shell=False`, timeout 20 s, parse só de `stdout`, filtro `include_work_item_types` (`Task`/`Deliverable`/`Bug`), URL via `urllib.parse.quote` e classificação `auth_expired`/`timeout`/`cli_error`."
 verify = "Executar `uv run pytest tests/test_azure_connector.py` com mock de `subprocess.run` cobrindo query WIQL, exclusão de estados terminais e erro `AADSTS`/`az login`."
 covers = ["E01-REQ-05"]
 okrs = ["OKR-1", "OKR-3"]
@@ -59,7 +59,7 @@ refine = true
 id = 4
 type = "story"
 title = "Conector Google Tarefas (`fetch` via `google-auth` + REST `urllib`)"
-description = "Implementa `GoogleTasksConnector.fetch()` via REST v1 com `urllib.request` e `google-auth` (sem `google-auth-httplib2`), timeout 15 s, suporte a `@default` ou múltiplas listas e refresh atômico `0600` sem abrir navegador."
+description = "Implementa `GoogleTasksConnector.fetch()` via `GET /tasks/v1/users/@me/lists` e REST v1 com `urllib.request` e `google-auth` (sem `google-auth-httplib2`), timeout 15 s, `lists: [\"*\"]` padrão, `tasklist_id`/`list_title` em `state.json`, `group`/`list_title` no push e refresh atômico `0600`."
 verify = "Executar `uv run pytest tests/test_google_connector.py` com mock HTTP cobrindo múltiplas listas, refresh `0600` e `invalid_grant` mapeado para `auth_expired`."
 covers = ["E01-REQ-06"]
 okrs = ["OKR-1", "OKR-3"]

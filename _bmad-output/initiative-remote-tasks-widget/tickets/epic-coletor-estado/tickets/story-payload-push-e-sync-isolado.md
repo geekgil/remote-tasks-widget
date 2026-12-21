@@ -36,7 +36,7 @@ Esta história implementa `src/phonebox_tasks/payload.py` (montagem compacta `sc
 
 ## Requirements
 
-- **E01-REQ-07 — Schema e truncamento `<= 48 KiB` (`FR-6`, `FR-7`, `INV-9`, `AD-1`):** `payload.py` shall gerar JSON compacto contendo `schema_version: 1`, `generated_at`, `generated_at_ms`, `sync_interval_s`, `sources`, `truncated`, `omitted_count` e `items`.
+- **E01-REQ-07 — Schema e truncamento `<= 48 KiB` (`FR-6`, `FR-7`, `INV-9`, `AD-1`):** `payload.py` shall gerar JSON compacto contendo `schema_version: 1`, `generated_at`, `generated_at_ms`, `sync_interval_s`, `sources`, `truncated`, `omitted_count` e `items` (incluindo `group` e `list_title` para agrupamento nas variantes do widget).
 - **E01-REQ-07 — Orçamento de tamanho (`FR-7`, `INV-9`, `AD-1`):** IF o payload exceder `49152` bytes ou `max_items` (`50`), THEN `payload.py` shall truncar `title` (`120`), `subtitle` (`80`) e remover itens excedentes marcando `truncated: true` e `omitted_count`.
 - **E01-REQ-08 — Push local sem token (`FR-6`, `FR-9`, `NFR-2`, `AD-1`):** `payload.py` shall enviar `POST http://127.0.0.1:<port>/api/push/<push_key>` (`Content-Type: application/json`, timeout `5 s`, sem auth) e manter `state.json` íntegro se o PhoneBox estiver inacessível.
 - **E01-REQ-09 — Isolamento de falha parcial (`FR-8`, `INV-8`, `AD-7`):** IF um conector falhar ou retornar `auth_expired`, THEN `sync.py` shall preservar os itens válidos anteriores, marcar `sources.<f>.status` (`error`/`auth_expired`/`stale`) e publicar o payload combinado.
@@ -68,3 +68,4 @@ Verify: Executar `uv run pytest tests/test_payload.py tests/test_sync_isolation.
 ## Notes
 
 - Extra check (risco `high`): testar payload com caracteres UTF-8 de 4 bytes (emojis) garantindo que o teto seja medido em **bytes UTF-8** (`len(raw.encode("utf-8"))`), não em caracteres.
+- Decision: 2026-12-21 — **`OQ-4` (sync):** quando uma fonte estiver em `auth_expired`, `sync.py` respeita cooldown anti-spam de `6 h` (`last_auth_notify_at` em `state.json`, resetado ao recuperar).

@@ -95,6 +95,12 @@ components:
     countColor: "{colors.text-primary}"
     borderBottom: "{colors.border-subtle}"
     minHeight: "28px"
+  section-header:
+    height: "24px"
+    textColor: "{colors.text-secondary}"
+    countColor: "{colors.text-muted}"
+    background: "rgba(255,255,255,0.03)"
+    borderBottom: "{colors.border-subtle}"
   task-row:
     background: "{colors.surface-row}"
     activeBackground: "{colors.surface-row-hover}"
@@ -130,7 +136,7 @@ components:
     border: "{colors.border-error}"
     color: "{colors.status-error}"
     radius: "{rounded.sm}"
-status: draft
+status: final
 created: "2026-12-21"
 updated: "2026-12-21"
 ---
@@ -160,7 +166,7 @@ Interface utilitária de **painel de mesa silencioso**: escura, de alto contrast
 
 - Root em flex coluna (`height: 100%; display: flex; flex-direction: column; overflow: hidden`) para manter o cabeçalho fixo.
 - Container da lista (`.rt-list`) recebe explicitamente `flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain;` — sobrescrevendo o `overflow: hidden` imposto pelo `HTML_PRELUDE` do PhoneBox.
-- Padding compacto (`{spacing.container-pad}`) e `gap: {spacing.row-gap}` maximizam tarefas visíveis no tamanho padrão `w:3 h:2` (~4–6 linhas sem rolar em landscape médio), mantendo alvos de toque de `{spacing.touch-min}` (`44px`).
+- Padding compacto (`{spacing.container-pad}`) e `gap: {spacing.row-gap}` maximizam tarefas visíveis em **paisagem (landscape)** (~360–412 dp de altura lógica no Redmi Note 10S e Motorola Edge 60 Pro; espaço amplo para 2 cards lado a lado no Galaxy Tab S6 Lite), mantendo alvos de toque de `{spacing.touch-min}` (`44px`) e cabeçalhos de seção colapsáveis compactos (`24–26px`).
 - **Regra inquebrável de layout:** a coluna do checkbox tem `flex: 0 0 44px; min-width: 44px;` e a coluna de texto tem `flex: 1; min-width: 0; overflow: hidden;`. O texto trunca com reticências; o botão de concluir **nunca** encolhe nem sai da tela.
 
 ## Elevation & Depth
@@ -177,7 +183,8 @@ Hierarquia totalmente tonal (sem `box-shadow` pesado nem glow): camadas se separ
 ## Components
 
 - **`header-bar`:** barra única discreta com label `Tarefas`, contador tabular, mini-dots das fontes (Azure / Google) e idade relativa (`há 1 min`, `obsoleto`).
-- **`task-row`:** cartão horizontal de 2 zonas interativas independentes — corpo clicável (`abrir-tarefa`) à esquerda e botão checkbox (`concluir-tarefa`) à direita *(ou checkbox à esquerda com divisor claro — ver `EXPERIENCE.md`, §Anatomia da linha)*.
+- **`task-row`:** cartão horizontal de 2 zonas interativas independentes — botão checkbox (`concluir-tarefa`, `44×44px`) aprovado à **esquerda** (`UX-OQ-4`) e corpo clicável (`abrir-tarefa`) à direita.
+- **`section-header`:** botão compacto (`24–26px`, uppercase, `tabular-nums`) exibindo chevron (`▾`/`▸`), nome do grupo/lista e contagem (ex.: `ESTUDOS (2)`), colapsável ao toque para poupar altura em landscape (`UX-OQ-2`).
 - **`badge-azure` / `badge-google`:** pílula compacta com texto curto (`AZ` / `GT` em largura compacta; `Azure` / `Google` acima de `300px`) e cor distinta.
 - **`status-banner`:** faixa compacta acima da lista para falha parcial (`auth_expired`, `error`), `stale` ou erro total com cache, com ícone simples Unicode/CSS e mensagem curta higienizada (uma linha).
 - **`footer-truncated`:** rodapé discreto ao final da lista quando `truncated: true` (`"+N tarefas omitidas"`).

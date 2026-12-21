@@ -29,7 +29,7 @@ Esta história implementa `GoogleTasksConnector.fetch()` em `src/phonebox_tasks/
 ## Requirements
 
 - **E01-REQ-06 — Coleta REST sem pacote depreciado (`FR-2`, `NFR-2`, `NFR-8`, `AD-7`):** `GoogleTasksConnector.fetch` shall chamar `GET /tasks/v1/lists/{list_id}/tasks?showCompleted=false` via `urllib.request` com timeout de `15 s` usando `google-auth`.
-- **E01-REQ-06 — Suporte a múltiplas listas (`FR-2`, `FR-3`, `AD-7`):** `GoogleTasksConnector.fetch` shall iterar `google.tasklists` (default `["@default"]`), armazenando `tasklist_id` e `list_name` em cada `FetchedTask`.
+- **E01-REQ-06 — Descoberta de múltiplas listas (`FR-2`, `FR-3`, `AD-7`, `OQ-2`):** `GoogleTasksConnector.fetch` shall consultar `GET /tasks/v1/users/@me/lists`, filtrar conforme `google.lists` (padrão `["*"]` = todas as listas do usuário, ou nomes/IDs explícitos), e persistir `tasklist_id` e `list_title` em cada `FetchedTask` (além de expor `group`/`list_title` para o payload de push).
 - **E01-REQ-06 — Refresh atômico `0600` (`INV-7`, `AD-7`):** QUANDO o token expirado for renovado automaticamente via `refresh_token`, `GoogleTasksConnector` shall gravar o novo `token.json` de forma atômica com modo `0600`.
 - **E01-REQ-06 — Falha headless sem abrir navegador (`FR-8`, `AD-7`):** IF `token.json` estiver ausente, corrompido ou retornar `RefreshError`/`invalid_grant`/`401`, THEN `GoogleTasksConnector.fetch` shall levantar `ConnectorError("auth_expired", resumo_higienizado)` sem invocar fluxo OAuth interativo.
 
@@ -57,4 +57,4 @@ Verify: Executar `uv run pytest tests/test_google_connector.py` com 100% de apro
 ## Notes
 
 - Decision: 2026-12-21 — Adotar `urllib.request` + `google-auth` evitando `google-auth-httplib2` (depreciado no PyPI) conforme `AD-7`.
-- Open question: **OQ-2 (Gil)** — Confirmar se no uso real serão configuradas listas extras além de `@default`.
+- Decision: 2026-12-21 — **`OQ-2` resolvida:** `lists: ["*"]` por padrão via `GET /tasks/v1/users/@me/lists`, persistindo `tasklist_id` e `list_title` no `state.json` para que `complete()` atualize a lista real (nunca `@default`).

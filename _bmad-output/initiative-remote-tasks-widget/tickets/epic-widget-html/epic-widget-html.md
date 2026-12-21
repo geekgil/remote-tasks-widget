@@ -58,13 +58,13 @@ Gil visualiza a fila unificada com legibilidade a `60–90 cm`, rola listas exte
 
 ## Requirements
 
-- **E02-REQ-01 — Fragmento compatível com `HTML_PRELUDE` (`FR-18`, `FR-20`, `AD-3`):** `widget/widget_tasks.html` shall conter apenas fragmento (`<style>`, markup, `<script>`) sem `<!DOCTYPE html>`, `<html>` ou `<head>`, aplicando `overflow-y: auto` e `touch-action: pan-y` em `.rt-list`.
+- **E02-REQ-01 — Fragmento compatível com `HTML_PRELUDE` e `WIDGET_CONFIG` (`FR-18`, `FR-20`, `FR-24b`, `AD-3`):** os fragmentos `widget/widget_tasks.html` (`all`), `widget/widget_azure.html` (`azure`) e `widget/widget_google.html` (`google`, `groupBy: "list"`) shall conter apenas fragmento (`<style>`, markup, `<script>`) sem `<!DOCTYPE html>`, `<html>` ou `<head>`, expondo `WIDGET_CONFIG` (`source`, `groupBy`, `title`), aplicando `overflow-y: auto` e `touch-action: pan-y` em `.rt-list` e filtrando banners apenas para a(s) fonte(s) da instância.
 - **E02-REQ-02 — Contrato real `window.phonebox` (`FR-19`, `AD-1`):** O widget shall registrar `window.phonebox.on('push', handlePush)`, ler o estado inicial de `window.phonebox.data.push[PUSH_KEY]` e desempacotar `{ data, at, expiresAt }` defensivamente.
 - **E02-REQ-03 — Renderização DOM segura (`FR-21`, `AD-9`, `INV-2`):** O widget shall construir todos os elementos via `document.createElement`, `textContent` e `addEventListener`, sem `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval` ou `onclick`.
 - **E02-REQ-04 (OKR-4) — Fila FIFO e proteção de toque (`FR-22`, `NFR-3`, `AD-2`, `INV-4`, `INV-10`):** O widget shall enfileirar chamadas `abrir-tarefa` (cooldown `600 ms`) e `concluir-tarefa` (otimista `15 s` com reversão e aviso) em fila FIFO com intervalo de `350 ms` validando inteiro `0..999999`.
 - **E02-REQ-05 — Estados de erro e obsolescência (`FR-23`, `EXPERIENCE.md`):** O widget shall exibir os estados carregando, vazio (`Tudo em dia`), populada, erro total sem cache (`Sem conexão com as fontes`), falha parcial (`auth_expired`/`error`) e `stale` recalculado em intervalo `>= 30 s`.
 - **E02-REQ-06 — Aviso de truncamento (`FR-24`):** IF `payload.truncated === true`, THEN o widget shall renderizar o rodapé `+{omitted_count} tarefas omitidas` (ou singular `+1 tarefa omitida`).
-- **E02-REQ-07 — Layout dark-first e acessibilidade (`NFR-5`, `DESIGN.md`):** O widget shall aplicar os tokens de `DESIGN.md` com suporte a `transparent: false|true`, checkbox `44×44 px` à esquerda (`flex: 0 0 44px`), badges `AZ`/`GT` (ou `Azure`/`Google` >= `300px`), `aria-label`, `role="status"` e `:focus-visible`.
+- **E02-REQ-07 — Layout dark-first, seções colapsáveis e acessibilidade (`NFR-5`, `DESIGN.md`, `UX-OQ-2`, `UX-OQ-4`):** O widget shall aplicar os tokens de `DESIGN.md` com suporte a `transparent: false|true`, cabeçalhos de seção compactos (`24–26 px`) colapsáveis ao toque para uso em paisagem (~360–412 dp), checkbox `44×44 px` aprovado à esquerda (`flex: 0 0 44px`), badges `AZ`/`GT` (ou `Azure`/`Google` >= `300px`), `aria-label`, `role="status"` e `:focus-visible`.
 - **E02-REQ-08 (OKR-1, OKR-3) — Verificação automatizada Node:** `tests/widget_check.test.mjs` shall extrair o CSS/JS de `widget/widget_tasks.html` e validar estaticamente e em VM `node:vm` o unwrap do envelope, fila FIFO `350 ms`, `stale`, falha parcial e ausência de XSS/APIs proibidas.
 
 ## Story Coverage Matrix
@@ -100,5 +100,5 @@ Gil visualiza a fila unificada com legibilidade a `60–90 cm`, rola listas exte
 ## Notes
 
 - Decision: 2026-12-21 — Checkbox posicionado à esquerda (`flex: 0 0 44px`) e `swipe: false` / `touch-action: pan-y` como padrão (`UX-PRE-2`, `UX-PRE-3`).
-- Open question: **OQ-3 / UX-OQ-1 (Gil)** — Confirmar se `due_date` e filtro por origem ficam mesmo para pós-v1.
-- Open question: **UX-OQ-3 / UX-OQ-4 (Gil)** — Validar resolução lógica do card no Android real e preferência de lado do checkbox.
+- Decision: 2026-12-21 — **`OQ-3` resolvida (`AD-3`):** `Custom HTML` não é singleton; 1 backend único alimenta `widget_tasks.html`, `widget_azure.html` e `widget_google.html` via `WIDGET_CONFIG`. `due_date`/filtros inline ficam para pós-v1.
+- Decision: 2026-12-21 — **`UX-OQ-2` / `UX-OQ-3` / `UX-OQ-4` resolvidas:** seções compactas (`24–26 px`) colapsáveis ao toque; uso sempre em landscape (Galaxy Tab S6 Lite, Redmi Note 10S, Motorola Edge 60 Pro); checkbox `44×44 px` aprovado à esquerda.

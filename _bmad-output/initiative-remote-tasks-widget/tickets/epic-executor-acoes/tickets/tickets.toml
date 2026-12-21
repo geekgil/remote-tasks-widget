@@ -22,7 +22,7 @@ refine = true
 id = 2
 type = "story"
 title = "Métodos `complete()` em `AzureConnector` e `GoogleTasksConnector`"
-description = "Implementa `AzureConnector.complete()` (`complete_state_by_type` + `az boards work-item update`, `shell=False`, timeout 15 s) e `GoogleTasksConnector.complete()` (`PATCH` REST v1 `completed`, timeout 15 s, refresh `0600`)."
+description = "Implementa `AzureConnector.complete()` (`default_complete_state: \"Closed\"`, `az boards work-item update --detect false`, `shell=False`, timeout 15 s) e `GoogleTasksConnector.complete()` (`PATCH` REST v1 `completed` no `tasklist_id` real, timeout 15 s, refresh `0600`)."
 verify = "Executar `uv run pytest tests/test_azure_connector.py tests/test_google_connector.py` validando mapeamento `WorkItemType -> state`, `PATCH` REST e erros `auth_expired`/timeout."
 covers = ["E03-REQ-05", "E03-REQ-06"]
 okrs = ["OKR-2"]
@@ -58,9 +58,9 @@ refine = true
 [[entry]]
 id = 4
 type = "story"
-title = "Gancho opcional `POST /api/notify` (desligado por padrão)"
-description = "Adiciona helper opcional de notificação em `payload.py` atrás de `notifications.enabled = false` (timeout 5 s, sem credenciais), acionado apenas em falha de `done` ou transição `ok -> auth_expired`."
-verify = "Executar `uv run pytest tests/test_payload.py tests/test_action.py` confirmando zero chamadas com `enabled = false` e envio sanitizado com `enabled = true`."
+title = "Notificações vistosas `POST /api/notify` (enabled por padrão)"
+description = "Adiciona helper de notificação em `payload.py` com `notifications.enabled = true` por padrão (`level: \"error\"`, `sound: true`, `vibrate: true`, `wake: true`, `seconds: 12`, timeout 5 s), acionado imediatamente em falhas de `done`/`open` e com cooldown anti-spam de 6 h em `auth_expired`."
+verify = "Executar `uv run pytest tests/test_payload.py tests/test_action.py` confirmando envio vistoso com `enabled = true`, zero chamadas com `enabled = false` e cooldown de 6 h."
 covers = ["E03-REQ-09"]
 okrs = ["OKR-4"]
 invariants = ["INV-7"]

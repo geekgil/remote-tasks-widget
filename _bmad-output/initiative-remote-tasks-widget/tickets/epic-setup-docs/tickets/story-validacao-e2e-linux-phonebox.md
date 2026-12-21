@@ -60,7 +60,8 @@ Verify: Checklist concluído pelo Gil com `doctor` verde, evidência de `sync.lo
 
 ## Notes
 
-- Open question: **OQ-1 (Gil)** — Preencher estados terminais reais do Azure DevOps no `config.json` antes desta validação.
-- Open question: **OQ-5 (Gil)** — Confirmar versão instalada e método de inicialização do `PhoneBox.Agent` no desktop.
-- Open question: **OQ-6 (Gil)** — Utilizar `credentials.json` OAuth2 Desktop criado no Google Cloud Console.
+- Decision: 2026-12-21 — **`OQ-1` resolvida:** usar `default_complete_state: "Closed"` e `include_work_item_types` no `config.json` real local (nunca no repo público!).
+- Decision: 2026-12-21 — **`OQ-5` resolvida:** `PhoneBoxAgent 0.11.8` (`~/.local/share/PhoneBox/app/PhoneBoxAgent`, `systemd --user` `phonebox.service`, porta `8765`, `lan.enabled: true`), **COSMIC Wayland** (`WAYLAND_DISPLAY=wayland-1`, `DISPLAY=:1`, `DBUS_SESSION_BUS_ADDRESS`, `PATH`), `az 2.94.1` + `azure-devops 1.0.11`.
+- Decision: 2026-12-21 — **`OQ-6` resolvida:** usar `credentials.json` gerado seguindo `docs/google-oauth-setup.md`.
+- Decision: 2026-12-21 — **`UX-OQ-3` resolvida:** validar em paisagem (landscape) no Galaxy Tab S6 Lite (2 cards lado a lado: `widget_azure.html` + `widget_google.html`), Redmi Note 10S e Motorola Edge 60 Pro.
 - Assumption: Story marcada `hitl: true` porque requer interação física no Android/desktop e credenciais reais do Gil.

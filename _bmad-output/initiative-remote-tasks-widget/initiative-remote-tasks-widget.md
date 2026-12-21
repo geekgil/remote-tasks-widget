@@ -17,6 +17,7 @@ companions:
   - "_bmad-output/ux-remote-tasks-widget/DESIGN.md"
   - "_bmad-output/ux-remote-tasks-widget/mockups/widget-states-preview.html"
   - "_bmad-output/arch-remote-tasks-widget/arch-remote-tasks-widget.md"
+  - "docs/google-oauth-setup.md"
 risk: high
 ---
 
@@ -24,7 +25,7 @@ risk: high
 
 ## Description
 
-Esta iniciativa entrega o **Remote Tasks Widget**, uma ponte local-first em Linux para o **PhoneBox** que unifica tarefas do **Azure DevOps** (trabalho) e do **Google Tarefas** (pessoal) em um widget **Custom HTML** seguro e acionável. Todas as decisões técnicas respeitam o código real do PhoneBox no commit `e6f2840675cca0c13f72362a6fc8cea1b89706ad` (`window.phonebox.on('push', fn)`, envelope `{ data, at, expiresAt }`, shortcuts slugificados sem shell, `HTML_PRELUDE` e `overflow-y: auto`).
+Esta iniciativa entrega o **Remote Tasks Widget**, uma ponte local-first em Linux (licença **`MITNC-1.0`**) para o **PhoneBox** que unifica tarefas do **Azure DevOps** (trabalho) e do **Google Tarefas** (pessoal) em múltiplas instâncias independentes do widget **Custom HTML** (`widget_tasks.html`, `widget_azure.html`, `widget_google.html`). Todas as decisões técnicas respeitam o código real do PhoneBox (`0.11.8` local / commit `e6f28406`: `window.phonebox.on('push', fn)`, envelope `{ data, at, expiresAt }`, shortcuts slugificados sem shell, `HTML_PRELUDE` e `overflow-y: auto`).
 
 ## Outcome
 
@@ -100,11 +101,12 @@ Gil acompanha pendências do Azure DevOps e do Google Tarefas no painel de mesa 
 - Decision: 2026-12-21 — Resolução arquitetural de `OQ-7` adotada de `arch-remote-tasks-widget.md` (`AD-4`): `seq_id` `0..999999`, *tombstone* 24 h e wrap circular pulando IDs ocupados.
 - Decision: 2026-12-21 — Usar `google-auth` + `google-auth-oauthlib` + `urllib.request` direto (sem `google-auth-httplib2`, depreciado no PyPI) conforme `AD-7`.
 - Decision: 2026-12-21 — Padronizar `config.json` único em vez de `config.toml` para compatibilidade nativa com Python `>= 3.10` conforme `AD-5`.
-- Assumption: Execução headless usando defaults seguros (`@default` no Google, `Done` no Azure, `notifications.enabled = false`, `swipe: false` com `touch-action: pan-y`) para destravar desenvolvimento e testes offline.
-- Open question: **OQ-1 (Gil)** — Qual process template do Azure DevOps, estado exato de conclusão por `WorkItemType` (`Done`/`Closed`/`Resolved`) e necessidade de múltiplos projetos/orgs na v1? (Impacta `config.json` real em E01/E03; não bloqueia testes offline.)
-- Open question: **OQ-2 (Gil)** — No Google Tarefas, usar apenas `@default` ou múltiplas listas separadas já na v1? (Impacta `config.json` real e subtítulos em E01/E02; não bloqueia testes offline.)
-- Open question: **OQ-3 (Gil)** — Incluir *due date*, prioridade ou filtros por origem na v1 ou manter pós-v1? (Impacta possível evolução de E02.)
-- Open question: **OQ-4 (Gil)** — Ativar `notifications.enabled = true` (`POST /api/notify`) em falha de `done`/`auth_expired` ou manter apenas banner + log? (Default seguro `false` em E03.)
-- Open question: **OQ-5 (Gil)** — Qual versão do `PhoneBox.Agent` está instalada no desktop e como ela é iniciada (`systemctl --user`, launcher desktop ou manual)? (Necessária para validação real em E04.)
-- Open question: **OQ-6 (Gil)** — Já existe projeto OAuth2 Desktop no Google Cloud Console ou o setup completo deve entrar no `README.md`? (Impacta E04.)
-- Parked: Exibição de `due_date`, filtros interativos por origem, tema claro (*Paper*), Azure via REST/PAT, desfazer/reabrir tarefa e acesso LAN/Tailscale HTTPS (`8766`) ficam para pós-v1 conforme `arch-remote-tasks-widget.md`.
+- Decision: 2026-12-21 — **`OQ-1` (Azure DevOps):** organização única (`https://sua-org.visualstudio.com` ou `https://dev.azure.com/sua-org`), todos os projetos (`projects: []`, `--detect false --project ""`) ou filtro `projects: ["Meu Projeto"]`, URL por item com `urllib.parse.quote(project, safe="")`, conclusão padrão `"Closed"`, `include_work_item_types: ["Task", "Deliverable", "Bug"]`, `exclude_states: ["Closed", "Done", "Removed"]` e parse exclusivo de `stdout`.
+- Decision: 2026-12-21 — **`OQ-2` + `UX-OQ-2` (Google Tarefas):** `GET /tasks/v1/users/@me/lists` com `lists: ["*"]`, persistência de `tasklist_id` e `list_title` em `state.json`, envio de `group`/`list_title` no push e cabeçalhos de seção compactos (`24–26 px`) colapsáveis ao toque no widget.
+- Decision: 2026-12-21 — **`OQ-3` (Múltiplas instâncias):** `Custom HTML` não é singleton; 1 backend único alimenta `widget_tasks.html`, `widget_azure.html` e `widget_google.html` via `WIDGET_CONFIG` (`source`, `groupBy`, `title`). Banners filtram apenas a(s) fonte(s) da instância.
+- Decision: 2026-12-21 — **`OQ-4` (Notificações vistosas):** `notifications.enabled = true` por padrão via `POST /api/notify` com `level: "error"`, `sound: true`, `vibrate: true`, `wake: true`, `seconds: 12`; disparo imediato em falha de ação (`done`/`open`) e cooldown anti-spam de `6 h` em `auth_expired` (persistido em `state.json`).
+- Decision: 2026-12-21 — **`OQ-5` (Ambiente Linux mapeado):** `PhoneBoxAgent 0.11.8` (`~/.local/share/PhoneBox/app/PhoneBoxAgent`, `systemd --user`, `After=graphical-session.target`, porta `8765`, `lan.enabled: true`), **COSMIC Wayland** (`WAYLAND_DISPLAY=wayland-1`, `DISPLAY=:1`, `DBUS_SESSION_BUS_ADDRESS`, `PATH`), `az 2.94.1` + `azure-devops 1.0.11`.
+- Decision: 2026-12-21 — **`OQ-6` (Google Cloud Console):** guia passo a passo criado em `docs/google-oauth-setup.md` (incluindo alerta de 7 dias *Testing* vs *In production*).
+- Decision: 2026-12-21 — **`UX-OQ-3` / `UX-OQ-4`:** uso sempre em landscape (Galaxy Tab S6 Lite, Redmi Note 10S, Motorola Edge 60 Pro) e checkbox `44×44 px` aprovado à esquerda.
+- Decision: 2026-12-21 — Licença do repositório público definida como **`MITNC-1.0`** (`LICENSE`).
+- Parked: Exibição de `due_date`, filtros inline dentro da mesma lista, tema claro (*Paper*), Azure via REST/PAT, desfazer/reabrir tarefa e acesso LAN/Tailscale HTTPS (`8766`) ficam para pós-v1 conforme `arch-remote-tasks-widget.md`.

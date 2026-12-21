@@ -2,9 +2,9 @@
 title: "Remote Tasks Widget — Quick UX Spec"
 template: ux-quick
 label: "Quick UX Spec"
-version: 1.0.0
+version: 1.1.0
 category: ux-product
-status: draft
+status: final
 created: "2026-12-21"
 updated: "2026-12-21"
 stakes: "hobby / personal use"
@@ -21,7 +21,7 @@ sources:
 
 # Remote Tasks Widget — Quick UX Spec
 
-> **Status:** `draft` (execução autônoma em modo headless; ver [Premissas](#premissas) e [Open questions](#open-questions)).  
+> **Status:** `final` (todas as questões `UX-OQ-1`..`UX-OQ-4` decididas com o Gil em `2026-12-21`).  
 > **Precedência:** `EXPERIENCE.md` vence em caso de conflito comportamental; `DESIGN.md` define os tokens visuais; `mockups/widget-states-preview.html` é o protótipo interativo de referência.
 
 ## Table of Contents
@@ -38,12 +38,14 @@ sources:
 Especificação UX enxuta para o épico **E02** (`widget_tasks.html`, derivado do [PRD](../prd-remote-tasks-widget/prd-remote-tasks-widget.md#L281-L287) e do [Brief](../brief-remote-tasks-widget/brief-remote-tasks-widget.md)):
 
 - **Contratos completos:** [EXPERIENCE.md](./EXPERIENCE.md) (fluxos, estados, microcopy, fila `VALUE_GAP`, segurança) e [DESIGN.md](./DESIGN.md) (tokens dark-first compatíveis com o PhoneBox).
-- **Superfície única:** widget **Custom HTML** (`type: "html"`, padrão `w:3 h:2`, mínimo `1×1`) em smartphone Android de mesa rodando PhoneBox, legível a **~60–90 cm**.
+- **Superfícies:** widget **Custom HTML** (`type: "html"`, não singleton!) em **modo paisagem (landscape)** no **Galaxy Tab S6 Lite** (ótimo para 2 cards lado a lado: ADO + Google), **Redmi Note 10S** e **Motorola Edge 60 Pro** (~360–412 dp de altura lógica em landscape), legível a **~60–90 cm**.
+- **Múltiplas instâncias (`WIDGET_CONFIG`):** um único backend (`minhas_tarefas`) alimenta 3 variantes prontas (`widget_tasks.html`, `widget_azure.html`, `widget_google.html`) com `source: "all" | "azure" | "google"`, `groupBy: "auto" | "list" | "type" | "none"` e `title: "auto"`. Banners filtram apenas a(s) fonte(s) da instância.
 - **Restrições reais do host aplicadas:**
   - `HTML_PRELUDE` injeta `<!doctype html>` e `html,body{overflow:hidden}` → o widget é apenas fragmento e sobrescreve com `.rt-list { overflow-y: auto; }`.
   - Opções reais do widget `html`: `html`, `url`, `transparent`, `swipe`, `spectrum` (não existe opção *Push key* — a chave `minhas_tarefas` fica no JS).
   - API real: `window.phonebox.on('push', fn)` + envelope `{ data, at, expiresAt }` + fila FIFO cliente (`350 ms`) para respeitar `VALUE_GAP = 300 ms` e `ValueRateGate.PerSecond = 4` sem sobrescrever toques rápidos.
-  - Segurança: apenas `createElement`/`textContent`/`addEventListener` (zero `innerHTML`/`onclick`), e botão checkbox (`>= 44×44 px`) protegido com `flex: 0 0 44px` para nunca ser truncado.
+  - Cabeçalhos de seção compactos (`24–26 px`, ex.: `ESTUDOS (2)`, `PESSOAL (4)`) colapsáveis ao toque para economizar altura em telas landscape.
+  - Segurança: apenas `createElement`/`textContent`/`addEventListener` (zero `innerHTML`/`onclick`), e botão checkbox à esquerda (`44×44 px`, aprovado pelo Gil) protegido com `flex: 0 0 44px`.
 
 ## Key flow
 
@@ -99,13 +101,13 @@ Decisões inferidas em execução headless para manter o fluxo desbloqueado:
 | **UX-PRE-3** | `EXPERIENCE.md` | Checkbox posicionado à **esquerda** (consistente com `.cl-i` nativo do PhoneBox), com hit area isolada de `44×44 px`. | Caso prefira concluir com o polegar direito em modo mão única, espelhar para a direita no CSS (`order: 2`). |
 | **UX-PRE-4** | `EXPERIENCE.md` | Acessibilidade mantida em nível pragmático (`button`, `aria-label`, `role="status"`, foco visível, `prefers-reduced-motion`), sem cerimônia formal de certificação WCAG. | Adequado ao perfil `hobby / personal use`. |
 
-## Open questions
+## Open questions — Todas resolvidas
 
-Questões reais herdadas do PRD/Brief que podem ajustar a UI antes ou depois de E02:
+Todas as questões UX foram fechadas pelo Gil em `2026-12-21`:
 
-| ID | Origem | Questão | Dono | Quando revisitar |
-|---|---|---|---|---|
-| **UX-OQ-1** | `OQ-3` / `QA-3` | Incluir **data de vencimento (*due date*)** ou filtro rápido por origem (`Todas` / `AZ` / `GT`) no cabeçalho já na v1 ou manter apenas a fila unificada enxuta? | Gil | Revisão antes de E02 |
-| **UX-OQ-2** | `OQ-2` / `QA-2` | Se múltiplas listas do Google Tarefas entrarem na v1, exibir o nome da lista no subtítulo (`Pessoal`, `Compras`) atende ou prefere prefixar/agrupar por lista? | Gil | Revisão antes de E02 |
-| **UX-OQ-3** | Novo | Qual o tamanho real de grid e resolução lógica (dp) do widget na tela do Android do Gil (`w:3 h:2`, `w:4 h:3`, retrato ou paisagem)? | Gil | Primeiro teste no dispositivo real |
-| **UX-OQ-4** | `UX-PRE-3` | Prefere o checkbox de concluir à **esquerda** (padrão checklist do PhoneBox) ou à **direita** (mais perto do polegar direito)? | Gil | Revisão visual do mockup |
+| ID | Origem | Status | Resolução final |
+|---|---|---|---|
+| **UX-OQ-1** | `OQ-3` / `QA-3` | **Resolvida** | Fila enxuta na v1 (sem `due_date`/filtros inline); separação por origem resolvida com múltiplas instâncias (`WIDGET_CONFIG`: `widget_tasks.html`, `widget_azure.html`, `widget_google.html`). |
+| **UX-OQ-2** | `OQ-2` / `QA-2` | **Resolvida** | **Opção 2 aprovada:** cabeçalhos de seção compactos (`24–26 px`) por categoria/lista (ex.: `ESTUDOS (2)`, `PESSOAL (4)`), colapsáveis ao toque para economizar altura em landscape. |
+| **UX-OQ-3** | Novo | **Resolvida** | Uso sempre em **paisagem (landscape)** no **Galaxy Tab S6 Lite** (ótimo para 2 cards lado a lado: ADO + Google), **Redmi Note 10S** e **Motorola Edge 60 Pro** (~360–412 dp de altura lógica). |
+| **UX-OQ-4** | `UX-PRE-3` | **Resolvida** | Checkbox à **esquerda** (`44×44 px`) aprovado como no mockup. |

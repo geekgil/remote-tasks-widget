@@ -2,10 +2,11 @@
 title: "Remote Tasks Widget — PRD (Product Requirements Document)"
 template: prd
 label: "Initiative PRD"
-version: 1.5.0
-status: draft
+version: 1.6.0
+status: final
 created: "2026-12-21"
 updated: "2026-12-21"
+license: "MITNC-1.0"
 stakes: "hobby / personal use"
 language: "pt-BR"
 altitude: "produto / iniciativa (remote-tasks-widget)"
@@ -17,7 +18,7 @@ sources:
 
 # Remote Tasks Widget — PRD
 
-> **Status do documento:** `draft` (gerado em execução autônoma headless; revise [Premissas](#premissas) e [Decisões adiadas, riscos e questões em aberto](#decisões-adiadas-riscos-e-questões-em-aberto) antes de congelar o contrato para implementação).  
+> **Status do documento:** `final` (todas as questões `OQ-1`..`OQ-7` e `UX-OQ-1`..`UX-OQ-4` resolvidas em `2026-12-21`; licença **`MITNC-1.0`** em [LICENSE](../../LICENSE); guia OAuth2 Google em [docs/google-oauth-setup.md](../../docs/google-oauth-setup.md)).  
 > **Base factual:** Todas as APIs, limites e restrições do PhoneBox foram verificados contra o commit `e6f2840675cca0c13f72362a6fc8cea1b89706ad` em [phonebox-integracao.md](../research/phonebox-integracao.md#L10-L12).  
 > **Nota de altitude:** Por se tratar de um projeto pessoal open source enxuto (`hobby / personal use`), este PRD consolida em um único documento os elementos de iniciativa (`OKR`, `INV`, `CAP`, `UJ`, `E01..E04`) e os requisitos testáveis (`FR`, `NFR`) prontos para handoff direto a UX, Arquitetura e implementação — evitando dividir o trabalho em múltiplos `prd-epic` desnecessários.
 
@@ -84,14 +85,14 @@ Consolidado a partir de [brief-remote-tasks-widget.md](../brief-remote-tasks-wid
 
 | Em escopo — v1 (MVP) | Pós-v1 (evolução planejada) | Fora de escopo (não-objetivos) |
 |---|---|---|
-| Coletor `sync_tasks.py` unificando **Azure DevOps** (`az boards query`) e **Google Tarefas** (API OAuth2 Desktop) com envio via `POST http://127.0.0.1:8765/api/push/<key>` | Notificação opcional de conclusão/falha crítica ao celular via `POST /api/notify` *(gatilho: validação da `QA-5` / `OQ-4`)* | App Android nativo ou fork do PhoneBox |
-| Configuração externa (`0600`) para organização/projeto/WIQL/mapeamento de estado por `WorkItemType` no Azure, lista `@default` ou múltiplas listas no Google, intervalo de sync e porta/`push_key` do PhoneBox | Filtros interativos no widget (origem, atrasadas), exibição de **data de vencimento (*due date*)** e ordenação inteligente *(gatilho: `QA-3` / `OQ-3`)* | Servidor intermediário em nuvem, banco de dados externo ou conta própria |
-| Estado local em `~/.local/state/phonebox-tasks/state.json` (`0600`, escrita atômica, `fcntl.flock`) com **`seq_id` inteiro monotônico persistente** | Conectores plugáveis adicionais (GitHub Issues, Jira, Linear, arquivo local `todo.txt`) | Criação/edição completa de tarefas, comentários ou anexos no celular |
-| Executor `task_action.py` acionado por shortcuts `abrir-tarefa` e `concluir-tarefa` (`cmd`/`args` separados sem shell, `{value}` isolado, `min: 0`), validando `https://` antes de `xdg-open` e disparando re-sync após conclusão | Ação de **desfazer/reabrir** tarefa concluída recentemente e uso de `phonebox.attention(true)` em *Smart Stack* | Suporte a Windows ou macOS na v1 `[ASSUMPTION: PRD-PRE-2]` |
-| Widget **Custom HTML** (fragmento HTML, `overflow-y: auto`, `window.phonebox.on('push', fn)`, envelope `{ data, at, expiresAt }`, DOM via `textContent` + `addEventListener`, indicador discreto de erro/obsolescência por fonte) | Suporte opcional a LAN/Tailscale HTTPS (`8766` + `webhookToken`) e modos visuais extras (`transparent`/compacto) | Expor credenciais ao WebView ou executar comandos arbitrários vindos do celular |
-| Agendamento via `systemd --user` timer (default `2 min`), snippet pronto para `~/.config/PhoneBox/config.json`, testes unitários de segurança/concorrência e README passo a passo | Script de empacotamento/instalação automatizado (`.deb`/Makefile/assistente OAuth) | Painel web próprio de configuração |
+| Coletor `sync_tasks.py` unificando **Azure DevOps** (`az boards query --detect false`, múltiplos projetos na org, `include_work_item_types`, conclusão padrão `"Closed"`) e **Google Tarefas** (`GET /users/@me/lists`, `lists: ["*"]` padrão) com envio via `POST http://127.0.0.1:8765/api/push/<key>` | Filtros interativos e exibição de **data de vencimento (*due date*)** dentro de uma mesma lista | App Android nativo ou fork do PhoneBox |
+| Configuração externa (`0600`) para organização/projetos/WIQL/tipos/estados no Azure, listas Google (`["*"]` ou explícitas), notificações (`enabled: true`), intervalo de sync e porta/`push_key` do PhoneBox | Conectores plugáveis adicionais (GitHub Issues, Jira, Linear, arquivo local `todo.txt`) | Servidor intermediário em nuvem, banco de dados externo ou conta própria |
+| Estado local em `~/.local/state/phonebox-tasks/state.json` (`0600`, escrita atômica, `fcntl.flock`) com **`seq_id` inteiro monotônico persistente**, `tasklist_id`/`list_title` e cooldown anti-spam de alerta (6 h) | Ação de **desfazer/reabrir** tarefa concluída recentemente e uso de `phonebox.attention(true)` em *Smart Stack* | Criação/edição completa de tarefas, comentários ou anexos no celular |
+| Executor `task_action.py` acionado por shortcuts `abrir-tarefa` e `concluir-tarefa` (`cmd`/`args` separados sem shell, `{value}` isolado, `min: 0`), validando `https://` antes de `xdg-open`, re-sync após conclusão e **notificação vistosa `POST /api/notify` (`enabled: true`)** | Suporte opcional a LAN/Tailscale HTTPS (`8766` + `webhookToken`) | Suporte a Windows ou macOS na v1 `[ASSUMPTION: PRD-PRE-2]` |
+| Widget **Custom HTML** com **múltiplas instâncias independentes** (`WIDGET_CONFIG`: `widget_tasks.html`, `widget_azure.html`, `widget_google.html`), cabeçalhos de seção colapsáveis por lista/grupo, `overflow-y: auto`, `window.phonebox.on('push', fn)`, DOM via `textContent`, checkbox `44×44 px` à esquerda | Tema claro (*Paper*) | Expor credenciais ao WebView ou executar comandos arbitrários vindos do celular |
+| Agendamento via `systemd --user` timer (default `2 min`), snippet pronto para `~/.config/PhoneBox/config.json`, guia [docs/google-oauth-setup.md](../../docs/google-oauth-setup.md), testes unitários de segurança/concorrência e README passo a passo | Script de empacotamento/instalação automatizado (`.deb`/Makefile/assistente OAuth) | Painel web próprio de configuração |
 
-> **Candidatos a postergar se a v1 ficar pesada (sem cortar nada automaticamente):** suporte a múltiplas listas do Google Tarefas no parser de v1 (manter apenas `@default` até confirmação de `QA-2`) e suporte a múltiplos projetos/orgs no Azure DevOps (até confirmação de `QA-1`). Ver [Decisões adiadas](#decisões-adiadas-riscos-e-questões-em-aberto).
+> **Escopo confirmado:** múltiplas listas do Google Tarefas (`OQ-2`), múltiplos projetos na mesma organização Azure DevOps (`OQ-1`), múltiplas instâncias do widget via `WIDGET_CONFIG` (`OQ-3`) e notificações vistosas em `/api/notify` (`OQ-4`) fazem parte da **v1**.
 
 ---
 
@@ -118,12 +119,12 @@ Todos os requisitos abaixo usam padrão **EARS** em português do Brasil, sujeit
 
 ### Coleta, unificação e envio ao PhoneBox (`sync_tasks.py`)
 
-- **FR-1 — Coleta Azure DevOps:** O coletor deve consultar work items pendentes do Azure DevOps via CLI `az boards query --wiql <query> --output json`, usando organização, projeto e WIQL definidos na configuração local (padrão: `[System.AssignedTo] = @me` excluindo estados concluídos do mapeamento configurado).
-- **FR-2 — Coleta Google Tarefas:** O coletor deve consultar tarefas pendentes (`showCompleted=false`) do Google Tarefas via Google Tasks API v1 com OAuth2 Desktop (`token.json` fora do repo), lendo a lista `@default` por padrão ou todas as listas configuradas em `google.tasklists`.
-- **FR-3 — Filtro de listas e `WorkItemType`:** ONDE a configuração definir múltiplas listas do Google Tarefas ou estados de conclusão distintos por `WorkItemType` no Azure DevOps (ex.: `Task: Done`, `Bug: Resolved`, `User Story: Closed`), o coletor deve incluir o identificador da lista/tipo no estado local e excluir itens já em estado terminal.
+- **FR-1 — Coleta Azure DevOps:** O coletor deve consultar work items pendentes do Azure DevOps via CLI `az boards query --detect false --project "" --wiql <query> --output json` (parseando exclusivamente `stdout`, pois `az` emite aviso de auto-detect fora de repos git do ADO), usando uma única organização (`https://sua-org.visualstudio.com` ou `https://dev.azure.com/sua-org`), todos os projetos (`projects: []`) ou filtro `projects: ["Meu Projeto"]` via WIQL `[System.TeamProject] IN (...)`, e `[System.AssignedTo] = @me`.
+- **FR-2 — Coleta Google Tarefas:** O coletor deve consultar `GET /tasks/v1/users/@me/lists` e sincronizar todas as listas selecionadas em `google.lists` (padrão `["*"]` = todas as listas do usuário, ou lista explícita de nomes/IDs) com `showCompleted=false` via Google Tasks API v1 e OAuth2 Desktop (`token.json` `0600` fora do repo).
+- **FR-3 — Filtro de listas, `WorkItemType` e URL por projeto:** O coletor deve persistir `tasklist_id` e `list_title` para itens do Google (e enviar `group`/`list_title` no push), construir a URL do Azure por item usando `System.TeamProject` com `urllib.parse.quote(project, safe="")` (`{org_url}/{encoded_project}/_workitems/edit/{id}`), filtrar `azure.include_work_item_types` (padrão `["Task", "Deliverable", "Bug"]`) e excluir `azure.exclude_states` (padrão `["Closed", "Done", "Removed"]`).
 - **FR-4 — Atribuição de `seq_id` monotônico:** QUANDO o coletor detectar uma tarefa ainda não vista (chave lógica `(source, source_scope, real_id)`), o coletor deve atribuir o próximo `seq_id` inteiro monotônico disponível em `state.json`, respeitando `0 <= seq_id <= max_shortcut_value` (padrão `max: 999999`, com compactação segura fora da janela de retenção de 24 h caso `next_seq_id` atinja `max`).
 - **FR-5 — Persistência atômica e bloqueio:** O coletor e o executor devem serializar acessos a `state.json` com `fcntl.flock` (timeout de espera `5 s`) e gravar alterações por escrita atômica (arquivo temporário no mesmo diretório com `0600` + `fsync` + `os.replace`).
-- **FR-6 — Construção do payload de push:** O coletor deve enviar `POST http://127.0.0.1:<port>/api/push/<push_key>` (padrão porta `8765`, chave `minhas_tarefas`, `Content-Type: application/json`) contendo `schema_version`, `generated_at` (ISO 8601 UTC + epoch ms), `sync_interval_s`, `sources` (status `ok`/`error`/`stale`, `last_ok_at`, `error_code`, `error_summary` por fonte), `truncated` (bool + contagem omitida) e `items` (cada item com `seq_id`, `source`, `title`, `subtitle`, `list_name` opcional).
+- **FR-6 — Construção do payload de push:** O coletor deve enviar `POST http://127.0.0.1:<port>/api/push/<push_key>` (padrão porta `8765`, chave `minhas_tarefas`, `Content-Type: application/json`) contendo `schema_version`, `generated_at` (ISO 8601 UTC + `generated_at_ms`), `sync_interval_s`, `sources` (status `ok`/`error`/`auth_expired`/`stale`, `last_ok_at`, `error_code`, `error_summary` por fonte), `truncated` (bool + `omitted_count`) e `items` (cada item com `seq_id`, `source`, `title`, `subtitle`, `group` / `list_title` opcional).
 - **FR-7 — Truncamento e orçamento de 64 KiB:** SE o payload serializado ultrapassar `49152` bytes (margem de segurança de `75%` sobre os `64 KiB` do `PushStore.MaxBytes`) ou `max_items` (padrão `50`), ENTÃO o coletor deve truncar `title`/`subtitle` (padrão `120`/`80` caracteres) e limitar a lista de itens, preenchendo `truncated: true` e `omitted_count` antes do envio.
 - **FR-8 — Tratamento de falha parcial e erro contextual:** SE o Azure DevOps ou o Google Tarefas retornar erro, timeout, saída inválida ou token expirado (`401`/`invalid_grant`), ENTÃO o coletor deve manter o último conjunto válido dessa fonte em `state.json`, marcar `sources.<fonte>.status` como `"error"` (ou `"stale"` se idade `> 3 * sync_interval_s`), registrar `error_code` e mensagem curta higienizada (sem tokens/stack traces) e enviar o payload atualizado ao PhoneBox.
 - **FR-9 — Saída limpa com falha total do PhoneBox:** SE o PhoneBox Agent em `127.0.0.1:<port>` estiver inacessível (connection refused/timeout de `5 s`), ENTÃO o coletor deve preservar `state.json` atualizado localmente, registrar o erro no log estruturado e encerrar sem corromper o estado.
@@ -133,11 +134,11 @@ Todos os requisitos abaixo usam padrão **EARS** em português do Brasil, sujeit
 - **FR-10 — Validação de entrada no executor:** O executor deve aceitar exatamente dois argumentos posicionais (`open|done` e `<seq_id>`), rejeitar qualquer ação fora desse conjunto e validar `<seq_id>` com regex `^[0-9]{1,7}$` dentro de `[0, max_shortcut_value]`.
 - **FR-11 — Resolução segura por `seq_id`:** O executor deve consultar `state.json` sob `fcntl.flock` buscando a entrada exata cujo `seq_id` corresponda ao argumento recebido; SE o `seq_id` não existir ou estiver marcado como *tombstone* (removido/concluído), ENTÃO o executor deve abortar sem alterar nenhuma tarefa, registrar o motivo no log e acionar re-sync em segundo plano para atualizar o widget.
 - **FR-12 — Ação `open` no navegador:** QUANDO o executor receber `open <seq_id>` para tarefa válida com URL `https://` validada (`urllib.parse` + esquema exato `https` + `netloc` não vazio + sem caracteres de controle), o executor deve invocar `["xdg-open", url]` com `shell=False`.
-- **FR-13 — Ação `done` no Azure DevOps:** QUANDO o executor receber `done <seq_id>` para tarefa `azure`, o executor deve resolver o estado alvo pelo mapa `azure.complete_state_by_type` (fallback `azure.default_complete_state`) e executar `["az", "boards", "work-item", "update", "--id", real_id, "--state", target_state]` com `shell=False` e timeout de `15 s`.
-- **FR-14 — Ação `done` no Google Tarefas:** QUANDO o executor receber `done <seq_id>` para tarefa `google`, o executor deve atualizar o status da tarefa para `"completed"` na Google Tasks API v1 usando o `tasklist_id` e `real_id` armazenados no item (timeout de `15 s`).
+- **FR-13 — Ação `done` no Azure DevOps:** QUANDO o executor receber `done <seq_id>` para tarefa `azure`, o executor deve resolver o estado alvo pelo mapa `azure.complete_state_by_type` (fallback `azure.default_complete_state`, padrão **`"Closed"`**) e executar `["az", "boards", "work-item", "update", "--detect", "false", "--id", real_id, "--state", target_state]` com `shell=False` e timeout de `15 s`.
+- **FR-14 — Ação `done` no Google Tarefas:** QUANDO o executor receber `done <seq_id>` para tarefa `google`, o executor deve atualizar o status da tarefa para `"completed"` na Google Tasks API v1 usando o `tasklist_id` real (nunca `@default` hardcoded) e `real_id` armazenados no item em `state.json` (timeout de `15 s`).
 - **FR-15 — Re-sync imediato pós-conclusão:** QUANDO a ação `done <seq_id>` concluir com sucesso na origem, o executor deve marcar o `seq_id` como *tombstone* em `state.json` e executar `sync_tasks.py` imediatamente para remover a tarefa concluída do painel.
 - **FR-16 — Registro de resultado (*fire-and-forget*):** Como o PhoneBox Agent inicia shortcuts sem aguardar stdout/exit code ([phonebox-integracao.md](../research/phonebox-integracao.md#L205)), o executor deve gravar cada execução (timestamp, ação, `seq_id`, fonte, status, duração, código de erro higienizado) no log local rotacionado em `~/.local/state/phonebox-tasks/action.log` (`0600`).
-- **FR-17 — Notificação opcional via `/api/notify`:** ONDE a configuração habilitar `notifications.enabled = true`, SE uma ação `done` falhar ou uma fonte entrar em estado de erro de autenticação (`auth_expired`), ENTÃO o script deve enviar `POST http://127.0.0.1:<port>/api/notify` com título e resumo sem credenciais (desligado por padrão até confirmação de `QA-5` / `OQ-4`) `[ASSUMPTION: PRD-PRE-4]`.
+- **FR-17 — Notificações vistosas via `/api/notify`:** Com `notifications.enabled = true` por padrão (`OQ-4`), SE qualquer ação do usuário (`done`/`open`) falhar em `action.py` (disparo imediato) OU uma fonte entrar em `auth_expired` em `sync.py` (cooldown anti-spam de `6 h` persistido em `state.json` e resetado ao recuperar), ENTÃO o script deve enviar `POST http://127.0.0.1:<port>/api/notify` com `{"title", "text", "level": "error", "sound": true, "vibrate": true, "wake": true, "seconds": 12}` (sem credenciais, timeout `5 s`).
 
 ### Widget Custom HTML (`widget_tasks.html`)
 
@@ -148,6 +149,7 @@ Todos os requisitos abaixo usam padrão **EARS** em português do Brasil, sujeit
 - **FR-22 — Disparo de shortcuts com proteção de toque:** QUANDO o usuário tocar no corpo da tarefa, o widget deve chamar `window.phonebox.run('abrir-tarefa', item.seq_id)`; QUANDO tocar no checkbox, o widget deve desabilitar o botão temporariamente (feedback visual otimista por `15 s` ou até novo push sem aquele `seq_id`) e chamar `window.phonebox.run('concluir-tarefa', item.seq_id)` respeitando `VALUE_GAP = 300 ms` ([phonebox-integracao.md](../research/phonebox-integracao.md#L65)).
 - **FR-23 — Exibição de estado vazio, erro e obsolescência:** O widget deve distinguir visualmente quatro estados: (a) carregando (sem push recebido ainda), (b) nenhuma tarefa pendente (com fontes `ok`), (c) alerta discreto por fonte em `error`/`auth_expired` (mantendo itens das fontes saudáveis/em cache visíveis) e (d) indicador de dados obsoletos (`stale`) quando `Date.now() - Math.min(entry.at, generated_at_ms) > 3 * sync_interval_s * 1000` ou `entry.expiresAt` estiver vencido.
 - **FR-24 — Aviso de truncamento:** SE o payload trouxer `truncated: true`, ENTÃO o widget deve exibir um rodapé compacto informando quantas tarefas foram omitidas (ex.: `"+12 tarefas omitidas"`).
+- **FR-24b — Múltiplas instâncias (`WIDGET_CONFIG`) e seções colapsáveis:** Como o widget `type: "html"` do PhoneBox não é singleton, o widget deve expor `WIDGET_CONFIG` (`source: "all" | "azure" | "google"`, `groupBy: "auto" | "list" | "type" | "none"`, `title: "auto"`) em 3 variantes prontas (`widget_tasks.html`, `widget_azure.html`, `widget_google.html`) alimentadas pelo mesmo backend; banners filtram apenas a(s) fonte(s) da instância e cabeçalhos de seção (`24–26 px`, ex.: `ESTUDOS (2)`) são colapsáveis ao toque para uso em paisagem (*landscape*).
 
 ### Configuração, agendamento e documentação
 
@@ -167,7 +169,7 @@ Todos os requisitos abaixo usam padrão **EARS** em português do Brasil, sujeit
 - **NFR-5 — Consumo leve:** O coletor em execução normal deve concluir em `<= 5 s` (excluindo latência de rede das APIs) e o widget no WebView não deve usar `setInterval` de polling abaixo de `30 s` para recalcular o badge de obsolescência (`stale`).
 - **NFR-6 — Logs higienizados e limitados:** Os arquivos de log em `~/.local/state/phonebox-tasks/` devem usar rotação (teto `1 MiB` x `3` backups) e nunca gravar valores de `token.json`, `Authorization` ou `webhookToken`.
 - **NFR-7 — Testabilidade offline:** A lógica central (alocação de `seq_id`, *tombstone*, truncamento `<= 64 KiB`, validação `https://`, mapeamento `WorkItemType`, preservação em falha parcial e geração do payload) deve possuir testes automatizados executáveis sem acesso à internet nem ao PhoneBox ativo.
-- **NFR-8 — Dependências mínimas:** O projeto deve restringir dependências Python de runtime a `requests` (ou `urllib.request` da stdlib) e `google-api-python-client` / `google-auth-oauthlib` / `google-auth-httplib2` `[ASSUMPTION: PRD-PRE-6]`, usando apenas a CLI `az` já instalada para o Azure DevOps.
+- **NFR-8 — Dependências mínimas:** O projeto deve restringir dependências Python de runtime a `google-auth` e `google-auth-oauthlib` + REST v1 via `urllib.request` da stdlib (evitando `google-api-python-client` e o depreciado `google-auth-httplib2`), usando apenas a CLI `az` já instalada para o Azure DevOps.
 - **NFR-9 — Verificação de ambiente gráfico:** A documentação de troubleshooting deve listar `DISPLAY`, `WAYLAND_DISPLAY`, `DBUS_SESSION_BUS_ADDRESS` e `PATH` como variáveis obrigatórias no processo `phonebox-agent` para que `xdg-open` e `az` funcionem ([phonebox-integracao.md](../research/phonebox-integracao.md#L204), [#L281](../research/phonebox-integracao.md#L281)).
 
 ---
@@ -297,7 +299,7 @@ Divisão vertical enxuta para permitir entrega e teste incremental (primeiro ép
 - **Entrega:** Templates `systemd --user` (`.service`/`.timer`), exemplo `config.example.json`, snippet pronto de shortcuts para `~/.config/PhoneBox/config.json`, script/checklist de verificação de ambiente (`az`, `token.json`, permissões `0600`, `DISPLAY`/`WAYLAND_DISPLAY`/`DBUS_SESSION_BUS_ADDRESS`) e README fiel ao PhoneBox real.
 - **Verificação:** Walkthrough limpo em diretório de teste reproduzindo instalação em `<= 30 min` com todos os testes offline verdes.
 - **Dependências:** E01, E02 e E03.
-- *Saved for this epic:* Documentar explicitamente a criação do OAuth2 Desktop no Google Cloud Console (`QA-6`) e a ausência de *Push key* no widget **Custom HTML**.
+- *Saved for this epic:* Incluir guia passo a passo completo em [docs/google-oauth-setup.md](../../docs/google-oauth-setup.md) (`OQ-6`), detalhar ausência de *Push key* no widget **Custom HTML** e registrar o ambiente verificado (`PhoneBoxAgent 0.11.8`, `COSMIC Wayland`, `az 2.94.1`).
 
 ---
 
@@ -310,27 +312,27 @@ Todas as premissas inferidas durante a execução headless estão registradas ab
 | **PRD-PRE-1** | OKRs | As faixas *Passable/Good/Excellent* de `OKR-1..OKR-5` refletem metas pessoais realistas para uso diário. | Baixo; ajustar números na revisão do PRD. |
 | **PRD-PRE-2** | Escopo | A v1 suporta exclusivamente Linux (`PRE-6` do Brief). | Baixo; revisitar apenas após v1.0 estável. |
 | **PRD-PRE-3** | INV-6, FR-12 | Todas as URLs abertas no desktop usam `https://` (Azure DevOps Cloud e Google Tarefas). | Se houver Azure DevOps Server interno em `http://`, permitir exceção explícita em `config.json` (allowlist de host). |
-| **PRD-PRE-4** | FR-17 | Notificações via `POST /api/notify` entram como gancho opcional desligado por padrão na v1 até decisão em `OQ-4` (`QA-5`). | Baixo; pode ser ativado apenas via config se aprovado. |
-| **PRD-PRE-5** | NFR-4 | Ambiente Linux alvo possui Python `>= 3.10` (padrão em distros atuais; `plano-remote-tasks-widget.md` citava `3.8+`). | Se precisar rodar em distro antiga com Python 3.8/3.9, ajustar type hints (`from __future__ import annotations`). |
-| **PRD-PRE-6** | NFR-8 | Uso de `google-api-python-client`, `google-auth-httplib2` e `google-auth-oauthlib` é aceitável em venv dedicado para o Google Tarefas. | Baixo; alternativa futura seria `gtasks` CLI ou chamadas REST diretas com `refresh_token`. |
+| **PRD-PRE-4** | FR-17 | ~~Notificações desligadas por padrão~~ **Substituída por `OQ-4`:** `notifications.enabled = true` por padrão com toast vermelho de 12 s, som, vibração dupla, `wake: true` e cooldown de 6 h para `auth_expired`. | Confirmado pelo Gil em `2026-12-21`. |
+| **PRD-PRE-5** | NFR-4 | Ambiente Linux alvo possui Python `>= 3.10` (máquina do Gil: `Python 3.12.3`). | Baixo; type hints compatíveis com `3.10+`. |
+| **PRD-PRE-6** | NFR-8 | ~~`google-api-python-client` + `google-auth-httplib2`~~ **Atualizada por `AD-7`:** `google-auth` + `google-auth-oauthlib` + REST v1 via `urllib.request` (sem o depreciado `google-auth-httplib2`). | Fechado na arquitetura. |
 
 ---
 
 ## Decisões adiadas, riscos e questões em aberto
 
-### Questões em aberto (`OQ-N`)
+### Questões em aberto (`OQ-N`) — Todas resolvidas
 
-Consolidando e rastreando as dúvidas do Brief ([QA-1..QA-6](../brief-remote-tasks-widget/brief-remote-tasks-widget.md#L166-L177)):
+Consolidando e rastreando as decisões finais do Gil (`2026-12-21`) e do Arquiteto:
 
-| ID | Origem | Questão | Dono | Quando necessária |
-|---|---|---|---|---|
-| **OQ-1** | `QA-1` | Qual é o process template do Azure DevOps, o estado exato de conclusão por `WorkItemType` (`Done`/`Closed`/`Resolved`) e se há necessidade de consultar múltiplos projetos/organizações na v1? | Gil | Antes de E01 (config real) |
-| **OQ-2** | `QA-2` | No Google Tarefas, usar apenas `@default` ou configurar múltiplas listas separadas já na v1? | Gil | Antes de E01 / UX |
-| **OQ-3** | `QA-3` | Incluir **data de vencimento (*due date*)**, prioridade ou filtros por origem já na v1 ou deixar para pós-v1? | Gil | Etapa de UX |
-| **OQ-4** | `QA-5` | Ativar notificações no celular via `POST /api/notify` em falhas críticas (`auth_expired`, falha em `done`) ou manter apenas banner no widget + log local? | Gil | Etapa de Arquitetura / E03 |
-| **OQ-5** | `QA-4` | Qual versão do PhoneBox Agent está instalada no desktop do Gil e como ela é iniciada (`systemctl --user`, launcher desktop ou manual)? | Gil | Antes de E04 / primeiro teste real |
-| **OQ-6** | `QA-6` | Já existe projeto OAuth2 Desktop configurado no Google Cloud Console ou incluir guia completo de criação no README? | Gil | Antes de E04 |
-| **OQ-7** | Novo | Qual valor máximo para `seq_id` (`999999` vs `99999`) e política preferida ao atingir o teto (wrap seguro pulando IDs ativos e *tombstones*)? | Arquiteto / E01 | Etapa de Arquitetura |
+| ID | Origem | Status | Resolução final |
+|---|---|---|---|
+| **OQ-1** | `QA-1` | **Resolvida** | Uma única organização (`https://sua-org.visualstudio.com` ou `https://dev.azure.com/sua-org`), suporte a todos os projetos (`projects: []`, `--detect false --project ""`) ou filtro `projects: ["Meu Projeto"]`; URL por item com `urllib.parse.quote(project, safe="")`; conclusão padrão `"Closed"`; `include_work_item_types: ["Task", "Deliverable", "Bug"]`; `exclude_states: ["Closed", "Done", "Removed"]`; parse apenas de `stdout`. |
+| **OQ-2** | `QA-2` | **Resolvida** | `GoogleTasksConnector` chama `GET /tasks/v1/users/@me/lists` (`lists: ["*"]` padrão), persiste `tasklist_id` e `list_title` em `state.json` e envia `group`/`list_title` no push. Widget exibe seções colapsáveis compactas (`UX-OQ-2`). |
+| **OQ-3** | `QA-3` | **Resolvida** | Widget `Custom HTML` não é singleton: **1 backend** alimenta múltiplas instâncias independentes via `WIDGET_CONFIG` (`widget_tasks.html`, `widget_azure.html`, `widget_google.html`). `due_date`/filtros inline ficam para pós-v1. |
+| **OQ-4** | `QA-5` | **Resolvida** | `notifications.enabled = true` por padrão usando `POST /api/notify` com `level: "error"`, `sound: true`, `vibrate: true`, `wake: true`, `seconds: 12`; disparo imediato em falha de ação (`done`/`open`) e cooldown anti-spam de 6 h em `auth_expired` (persistido em `state.json`). |
+| **OQ-5** | `QA-4` | **Resolvida** | Mapeado localmente: `PhoneBoxAgent 0.11.8` em `~/.local/share/PhoneBox/app/PhoneBoxAgent`, `systemd --user` (`phonebox.service`, `After=graphical-session.target`), porta `8765` (`lan.enabled: true`), **COSMIC Wayland** (`WAYLAND_DISPLAY=wayland-1`, `DISPLAY=:1`, `DBUS_SESSION_BUS_ADDRESS` e `PATH` herdados), `az` CLI `2.94.1` + `azure-devops 1.0.11`. |
+| **OQ-6** | `QA-6` | **Resolvida** | Guia passo a passo criado em [docs/google-oauth-setup.md](../../docs/google-oauth-setup.md) (incluindo alerta sobre o limite de 7 dias do modo *Testing* vs *In production*). |
+| **OQ-7** | Novo | **Resolvida** | Fixado por `AD-4`: `seq_id` `0..999999`, *tombstone* 24 h e wrap circular pulando ativos e *tombstones* recentes. |
 
 ### Riscos transversais
 

@@ -98,6 +98,17 @@
     touch-action: pan-y; display: flex; flex-direction: column; gap: 6px; padding-right: 2px;
     scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.2) transparent;
   }
+  .rt-sec-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    height: 25px; min-height: 25px; padding: 0 8px; border-radius: 6px;
+    border: 1px solid rgba(255,255,255,0.06); background: rgba(255,255,255,0.03);
+    color: #a3aec0; font: inherit; font-size: 11px; font-weight: 700;
+    letter-spacing: 0.05em; text-transform: uppercase; cursor: pointer; flex-shrink: 0;
+  }
+  .rt-sec-head:active { background: rgba(255,255,255,0.08); }
+  .rt-sec-head:focus-visible { outline: 2px solid #60a5fa; outline-offset: -2px; }
+  .rt-sec-label { display: inline-flex; align-items: center; gap: 5px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rt-sec-count { font-variant-numeric: tabular-nums; color: #748094; }
   .rt-row {
     display: flex; align-items: stretch; min-height: 52px; border-radius: 10px;
     background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
@@ -189,10 +200,11 @@
   <div class="shell">
     <div class="topbar">
       <h1>Remote Tasks Widget — Preview Interativo</h1>
-      <p>Mockup autossuficiente simulando <code>window.phonebox</code>, envelope <code>{ data, at, expiresAt }</code>, fila FIFO (350 ms) e DOM seguro (zero <code>innerHTML</code>).</p>
+      <p>Mockup autossuficiente simulando <code>window.phonebox</code>, <code>WIDGET_CONFIG</code> (<code>all | azure | google</code>), seções colapsáveis, envelope <code>{ data, at, expiresAt }</code>, fila FIFO (350 ms) e DOM seguro (zero <code>innerHTML</code>).</p>
     </div>
 
     <div class="controls" id="state-controls"></div>
+    <div class="controls" id="instance-controls"></div>
     <div class="controls" id="host-controls"></div>
 
     <div class="stage">
@@ -267,10 +279,18 @@
     (subs.push || []).forEach(function (fn) { fn(mockData.push); });
   }
 
+  // === CONFIGURAÇÃO DA INSTÂNCIA (WIDGET_CONFIG) ===
+  var WIDGET_CONFIG = {
+    source: 'all',    // 'all' | 'azure' | 'google'
+    groupBy: 'auto',  // 'auto' | 'list' | 'type' | 'none'
+    title: 'auto'     // 'auto' ou string customizada
+  };
+
   // === LÓGICA DO WIDGET ===
   var lastPushMap = null;
   var pendingDone = Object.create(null); // seq_id -> { timer, startedAt }
   var lastOpenAt = Object.create(null);
+  var collapsedGroups = Object.create(null); // groupKey -> bool
   var transientBanner = '';
   var queues = Object.create(null); // shortcutId -> { list:[], timer:0 }
 
@@ -324,19 +344,102 @@
     return s.length > max ? s.slice(0, max - 1) + '…' : s;
   }
 
+  function activeSources() {
+    if (WIDGET_CONFIG.source === 'azure') return [['azure', 'AZ', 'Azure']];
+    if (WIDGET_CONFIG.source === 'google') return [['google', 'GT', 'Google']];
+    return [['azure', 'AZ', 'Azure'], ['google', 'GT', 'Google']];
+  }
+
+  function resolveTitle() {
+    if (WIDGET_CONFIG.title && WIDGET_CONFIG.title !== 'auto') return WIDGET_CONFIG.title;
+    if (WIDGET_CONFIG.source === 'azure') return 'Azure DevOps';
+    if (WIDGET_CONFIG.source === 'google') return 'Google Tarefas';
+    return 'Tarefas';
+  }
+
+  function resolveGroupMode() {
+    if (WIDGET_CONFIG.groupBy !== 'auto') return WIDGET_CONFIG.groupBy;
+    return WIDGET_CONFIG.source === 'google' ? 'list' : 'none';
+  }
+
+  function getGroupLabel(item, mode) {
+    if (mode === 'list') return String(item.list_title || item.group || (item.source === 'azure' ? 'Azure DevOps' : 'Sem lista'));
+    if (mode === 'type') return String(item.group || item.work_item_type || (item.source === 'azure' ? 'Azure DevOps' : 'Google Tarefas'));
+    return '';
+  }
+
+  function renderTaskRow(item) {
+    var isPending = !!pendingDone[item.seq_id];
+    var row = mk('div', 'rt-row' + (isPending ? ' completing' : ''));
+
+    var checkBtn = mk('button', 'rt-check');
+    checkBtn.type = 'button';
+    checkBtn.disabled = isPending;
+    checkBtn.setAttribute('aria-pressed', isPending ? 'true' : 'false');
+    checkBtn.setAttribute('aria-label', (isPending ? 'Concluindo: ' : 'Concluir: ') + String(item.title || ''));
+    checkBtn.appendChild(mk('span', 'rt-box', isPending ? '✓' : ''));
+    checkBtn.addEventListener('click', function () {
+      if (pendingDone[item.seq_id]) return;
+      transientBanner = '';
+      pendingDone[item.seq_id] = {
+        startedAt: Date.now(),
+        timer: setTimeout(function () {
+          delete pendingDone[item.seq_id];
+          transientBanner = 'Sem confirmação para concluir — tente novamente.';
+          addLog('Timeout otimista em seq_id=' + item.seq_id + ' (visual revertido)', 'warn');
+          renderWidget(lastPushMap);
+        }, OPTIMISTIC_TIMEOUT_MS)
+      };
+      enqueueRun('concluir-tarefa', item.seq_id);
+      renderWidget(lastPushMap);
+    });
+
+    var bodyBtn = mk('button', 'rt-body');
+    bodyBtn.type = 'button';
+    bodyBtn.disabled = isPending;
+    bodyBtn.setAttribute('aria-label', 'Abrir no PC: ' + String(item.title || ''));
+    bodyBtn.appendChild(mk('div', 'rt-item-title', item.title || 'Sem título'));
+
+    var meta = mk('div', 'rt-meta');
+    var isAzure = item.source === 'azure';
+    if (WIDGET_CONFIG.source === 'all') {
+      var badge = mk('span', 'rt-badge ' + (isAzure ? 'azure' : 'google'));
+      badge.appendChild(mk('span', 'rt-badge-long', isAzure ? 'Azure' : 'Google'));
+      badge.appendChild(mk('span', 'rt-badge-short', isAzure ? 'AZ' : 'GT'));
+      meta.appendChild(badge);
+    }
+    meta.appendChild(mk('span', 'rt-sub', item.subtitle || item.list_title || (isAzure ? 'Trabalho' : 'Pessoal')));
+    bodyBtn.appendChild(meta);
+
+    bodyBtn.addEventListener('click', function () {
+      var now = Date.now();
+      if (now - (lastOpenAt[item.seq_id] || 0) < OPEN_COOLDOWN_MS) return;
+      lastOpenAt[item.seq_id] = now;
+      enqueueRun('abrir-tarefa', item.seq_id);
+    });
+
+    row.appendChild(checkBtn);
+    row.appendChild(bodyBtn);
+    return row;
+  }
+
   function renderWidget(pushMap) {
     lastPushMap = pushMap || {};
     clear(root);
 
     var entry = lastPushMap[PUSH_KEY];
     var payload = entry && entry.data;
+    var srcs = activeSources();
 
     // Header
     var header = mk('div', 'rt-header');
     var hLeft = mk('div', 'rt-head-left');
-    hLeft.appendChild(mk('span', 'rt-title', 'Tarefas'));
+    hLeft.appendChild(mk('span', 'rt-title', resolveTitle()));
 
-    var items = payload && Array.isArray(payload.items) ? payload.items : [];
+    var allItems = payload && Array.isArray(payload.items) ? payload.items : [];
+    var items = WIDGET_CONFIG.source === 'all'
+      ? allItems
+      : allItems.filter(function (it) { return it.source === WIDGET_CONFIG.source; });
     var sources = (payload && payload.sources) || {};
     var stale = entry && payload ? isStale(entry, payload) : false;
 
@@ -345,7 +448,7 @@
 
     if (entry && payload) {
       var dots = mk('div', 'rt-dots');
-      [['azure', 'AZ'], ['google', 'GT']].forEach(function (pair) {
+      srcs.forEach(function (pair) {
         var s = sources[pair[0]] || {};
         var wrap = mk('span', 'rt-src-dot');
         var dot = mk('span', 'rt-dot');
@@ -382,7 +485,7 @@
 
     // Limpa travas otimistas de itens que já sumiram do payload
     var presentIds = Object.create(null);
-    items.forEach(function (it) { presentIds[it.seq_id] = true; });
+    allItems.forEach(function (it) { presentIds[it.seq_id] = true; });
     Object.keys(pendingDone).forEach(function (k) {
       if (!presentIds[k]) {
         clearTimeout(pendingDone[k].timer);
@@ -390,7 +493,7 @@
       }
     });
 
-    // Banners
+    // Banners (filtrados apenas para a(s) fonte(s) da instância)
     var banners = mk('div', 'rt-banners');
     banners.setAttribute('role', 'status');
     if (transientBanner) {
@@ -401,7 +504,7 @@
     if (stale) banners.appendChild(mk('div', 'rt-banner warn', 'Dados podem estar desatualizados.'));
 
     var errSources = 0;
-    [['azure', 'Azure'], ['google', 'Google']].forEach(function (pair) {
+    srcs.forEach(function (pair) {
       var s = sources[pair[0]];
       if (!s) return;
       if (s.status === 'auth_expired') {
@@ -413,7 +516,7 @@
       } else if (s.status === 'error') {
         errSources++;
         var detail = truncate(s.error_summary || 'erro inesperado', 90);
-        banners.appendChild(mk('div', 'rt-banner error', pair[1] + ': falha ao sincronizar (' + detail + ').'));
+        banners.appendChild(mk('div', 'rt-banner error', pair[2] + ': falha ao sincronizar (' + detail + ').'));
       }
     });
     if (banners.children.length > 0) root.appendChild(banners);
@@ -421,7 +524,7 @@
     // Estados vazios
     if (items.length === 0) {
       var empty = mk('div', 'rt-empty');
-      if (errSources >= 2) {
+      if (errSources >= srcs.length) {
         empty.appendChild(mk('div', 'rt-empty-icon err', '!'));
         empty.appendChild(mk('div', 'rt-empty-title', 'Sem conexão com as fontes'));
         empty.appendChild(mk('div', 'rt-empty-sub', 'Verifique o sync e os logs no PC.'));
@@ -434,60 +537,42 @@
       return;
     }
 
-    // Lista rolável
+    // Lista rolável (com agrupamento colapsável opcional)
     var list = mk('div', 'rt-list');
-    items.forEach(function (item) {
-      var isPending = !!pendingDone[item.seq_id];
-      var row = mk('div', 'rt-row' + (isPending ? ' completing' : ''));
-
-      var checkBtn = mk('button', 'rt-check');
-      checkBtn.type = 'button';
-      checkBtn.disabled = isPending;
-      checkBtn.setAttribute('aria-pressed', isPending ? 'true' : 'false');
-      checkBtn.setAttribute('aria-label', (isPending ? 'Concluindo: ' : 'Concluir: ') + String(item.title || ''));
-      checkBtn.appendChild(mk('span', 'rt-box', isPending ? '✓' : ''));
-      checkBtn.addEventListener('click', function () {
-        if (pendingDone[item.seq_id]) return;
-        transientBanner = '';
-        pendingDone[item.seq_id] = {
-          startedAt: Date.now(),
-          timer: setTimeout(function () {
-            delete pendingDone[item.seq_id];
-            transientBanner = 'Sem confirmação para concluir — tente novamente.';
-            addLog('Timeout otimista em seq_id=' + item.seq_id + ' (visual revertido)', 'warn');
-            renderWidget(lastPushMap);
-          }, OPTIMISTIC_TIMEOUT_MS)
-        };
-        enqueueRun('concluir-tarefa', item.seq_id);
-        renderWidget(lastPushMap);
+    var groupMode = resolveGroupMode();
+    if (groupMode === 'none') {
+      items.forEach(function (item) { list.appendChild(renderTaskRow(item)); });
+    } else {
+      var order = [];
+      var grouped = Object.create(null);
+      items.forEach(function (item) {
+        var label = getGroupLabel(item, groupMode);
+        if (!grouped[label]) { grouped[label] = []; order.push(label); }
+        grouped[label].push(item);
       });
+      order.forEach(function (label) {
+        var groupItems = grouped[label];
+        var key = groupMode + ':' + label;
+        var isCollapsed = !!collapsedGroups[key];
 
-      var bodyBtn = mk('button', 'rt-body');
-      bodyBtn.type = 'button';
-      bodyBtn.disabled = isPending;
-      bodyBtn.setAttribute('aria-label', 'Abrir no PC: ' + String(item.title || ''));
-      bodyBtn.appendChild(mk('div', 'rt-item-title', item.title || 'Sem título'));
+        var secBtn = mk('button', 'rt-sec-head');
+        secBtn.type = 'button';
+        secBtn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+        var secLeft = mk('span', 'rt-sec-label', (isCollapsed ? '▸ ' : '▾ ') + label);
+        var secRight = mk('span', 'rt-sec-count', '(' + groupItems.length + ')');
+        secBtn.appendChild(secLeft);
+        secBtn.appendChild(secRight);
+        secBtn.addEventListener('click', function () {
+          collapsedGroups[key] = !collapsedGroups[key];
+          renderWidget(lastPushMap);
+        });
+        list.appendChild(secBtn);
 
-      var meta = mk('div', 'rt-meta');
-      var isAzure = item.source === 'azure';
-      var badge = mk('span', 'rt-badge ' + (isAzure ? 'azure' : 'google'));
-      badge.appendChild(mk('span', 'rt-badge-long', isAzure ? 'Azure' : 'Google'));
-      badge.appendChild(mk('span', 'rt-badge-short', isAzure ? 'AZ' : 'GT'));
-      meta.appendChild(badge);
-      meta.appendChild(mk('span', 'rt-sub', item.subtitle || item.list_name || (isAzure ? 'Trabalho' : 'Pessoal')));
-      bodyBtn.appendChild(meta);
-
-      bodyBtn.addEventListener('click', function () {
-        var now = Date.now();
-        if (now - (lastOpenAt[item.seq_id] || 0) < OPEN_COOLDOWN_MS) return;
-        lastOpenAt[item.seq_id] = now;
-        enqueueRun('abrir-tarefa', item.seq_id);
+        if (!isCollapsed) {
+          groupItems.forEach(function (item) { list.appendChild(renderTaskRow(item)); });
+        }
       });
-
-      row.appendChild(checkBtn);
-      row.appendChild(bodyBtn);
-      list.appendChild(row);
-    });
+    }
     root.appendChild(list);
 
     if (payload.truncated && payload.omitted_count > 0) {
@@ -501,12 +586,13 @@
   // === CENÁRIOS DE PREVIEW ===
   function baseItems() {
     return [
-      { seq_id: 41, source: 'azure', title: 'Corrigir validação de state em sync_tasks.py', subtitle: 'Active · Sprint 14' },
-      { seq_id: 42, source: 'google', title: 'Comprar filtro de café', subtitle: 'Pessoal' },
-      { seq_id: 43, source: 'azure', title: 'Revisar PR #128 do widget Custom HTML com título longo para testar duas linhas e truncamento seguro', subtitle: 'Code Review · remote-tasks' },
-      { seq_id: 44, source: 'google', title: 'Agendar revisão do carro', subtitle: 'Pessoal' },
-      { seq_id: 45, source: 'azure', title: 'Documentar snippet de config.json com IDs com hífen', subtitle: 'New · Backlog' },
-      { seq_id: 46, source: 'google', title: 'Enviar comprovante de condomínio', subtitle: 'Financeiro' }
+      { seq_id: 41, source: 'azure', work_item_type: 'Task', group: 'Task', title: 'Corrigir validação de state em sync_tasks.py', subtitle: 'Active · Meu Projeto' },
+      { seq_id: 42, source: 'google', list_title: 'Pessoal', group: 'Pessoal', title: 'Comprar filtro de café', subtitle: 'Pessoal' },
+      { seq_id: 43, source: 'azure', work_item_type: 'Deliverable', group: 'Deliverable', title: 'Revisar PR #128 do widget Custom HTML com título longo para testar duas linhas e truncamento seguro', subtitle: 'Code Review · Meu Projeto' },
+      { seq_id: 44, source: 'google', list_title: 'Estudos', group: 'Estudos', title: 'Ler capítulo 3 de Sistemas Distribuídos', subtitle: 'Estudos' },
+      { seq_id: 45, source: 'azure', work_item_type: 'Bug', group: 'Bug', title: 'Documentar snippet de config.json com IDs com hífen', subtitle: 'New · Meu Projeto' },
+      { seq_id: 46, source: 'google', list_title: 'Estudos', group: 'Estudos', title: 'Praticar testes offline com node:vm', subtitle: 'Estudos' },
+      { seq_id: 47, source: 'google', list_title: 'Pessoal', group: 'Pessoal', title: 'Enviar comprovante de condomínio', subtitle: 'Pessoal' }
     ];
   }
 
@@ -545,7 +631,43 @@
   }
 
   var stateControls = document.getElementById('state-controls');
+  var instanceControls = document.getElementById('instance-controls');
   var hostControls = document.getElementById('host-controls');
+
+  var instances = [
+    ['all', 'Instância: Unificada (all)'],
+    ['azure', 'Instância: Só Azure (widget_azure)'],
+    ['google', 'Instância: Só Google por listas (widget_google)']
+  ];
+  var instBtns = [];
+  instances.forEach(function (pair) {
+    var b = mk('button', 'ctrl-btn' + (pair[0] === 'all' ? ' active' : ''), pair[1]);
+    b.type = 'button';
+    b.addEventListener('click', function () {
+      instBtns.forEach(function (x) { x.classList.remove('active'); });
+      b.classList.add('active');
+      WIDGET_CONFIG.source = pair[0];
+      WIDGET_CONFIG.groupBy = pair[0] === 'google' ? 'list' : 'auto';
+      renderWidget(lastPushMap);
+      addLog('WIDGET_CONFIG.source="' + pair[0] + '", groupBy="' + WIDGET_CONFIG.groupBy + '"');
+    });
+    instBtns.push(b);
+    instanceControls.appendChild(b);
+  });
+
+  var groupBtn = mk('button', 'ctrl-btn', 'Agrupar por tipo/lista');
+  groupBtn.type = 'button';
+  groupBtn.addEventListener('click', function () {
+    if (WIDGET_CONFIG.groupBy === 'auto' || WIDGET_CONFIG.groupBy === 'none') {
+      WIDGET_CONFIG.groupBy = WIDGET_CONFIG.source === 'azure' ? 'type' : 'list';
+      groupBtn.classList.add('active');
+    } else {
+      WIDGET_CONFIG.groupBy = 'none';
+      groupBtn.classList.remove('active');
+    }
+    renderWidget(lastPushMap);
+  });
+  instanceControls.appendChild(groupBtn);
 
   var scenarios = [
     ['populated', 'Populada + scroll + truncada'],

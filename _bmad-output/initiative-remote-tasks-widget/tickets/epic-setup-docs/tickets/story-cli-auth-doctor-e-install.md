@@ -35,7 +35,7 @@ Esta história consolida o entrypoint único `src/phonebox_tasks/cli.py` (`sync`
 ## Requirements
 
 - **E04-REQ-01 — Templates `systemd --user` (`FR-26`, `NFR-4`, `AD-8`):** O repositório shall fornecer `systemd/phonebox-tasks-sync.service` (`Type=oneshot`, `PATH` explícito, `TimeoutStartSec=45s`) e `systemd/phonebox-tasks-sync.timer` (`OnBootSec=30s`, `OnUnitActiveSec=2min`, `Persistent=true`, `AccuracySec=15s`).
-- **E04-REQ-02 — Exemplos de config e shortcuts (`FR-27`, `INV-10`, `AD-2`):** O repositório shall fornecer `config/config.example.json` (sem segredos) e `config/phonebox-shortcuts.example.json` definindo `abrir-tarefa` e `concluir-tarefa` com `cmd` e `args` separados, `{value}` isolado sem aspas e `value: { "min": 0, "max": 999999, "step": 1 }`.
+- **E04-REQ-02 — Exemplos de config e shortcuts (`FR-27`, `INV-10`, `AD-2`):** O repositório shall fornecer `config/config.example.json` (sem segredos nem orgs/projetos reais, com defaults `projects: []`, `include_work_item_types: ["Task", "Deliverable", "Bug"]`, `default_complete_state: "Closed"`, `lists: ["*"]` e `notifications.enabled: true`) e `config/phonebox-shortcuts.example.json` definindo `abrir-tarefa` e `concluir-tarefa` com `cmd` e `args` separados, `{value}` isolado sem aspas e `value: { "min": 0, "max": 999999, "step": 1 }`.
 - **E04-REQ-03 — Subcomando `auth google` (`AD-7`, `INV-7`):** `cli.py auth google` shall ser o único ponto que executa `InstalledAppFlow`, gravando `token.json` fora do repo de forma atômica com modo `0600`.
 - **E04-REQ-03 (OKR-5) — Subcomando `doctor` (`NFR-1`, `NFR-9`, `AD-8`):** `cli.py doctor` shall checar Python `>= 3.10`, permissões `0700`/`0600`, alcance de `127.0.0.1:<port>/api/push`, presença de `az`, `token.json`, `DISPLAY`/`WAYLAND_DISPLAY`/`DBUS_SESSION_BUS_ADDRESS`/`PATH` e presença de `abrir-tarefa`/`concluir-tarefa` em `~/.config/PhoneBox/config.json`.
 - **E04-REQ-03 — Instalador idempotente (`INV-1`, `INV-7`):** `scripts/install.sh` shall criar `.venv`, diretórios `0700`, copiar `config.example.json` apenas se `config.json` não existir (`0600`), renderizar units systemd com caminho absoluto e executar `doctor`.
@@ -64,4 +64,5 @@ Verify: Executar `uv run pytest tests/test_cli_doctor.py && bash -n scripts/inst
 
 ## Notes
 
+- Decision: 2026-12-21 — **`OQ-5` resolvida:** ambiente local `PhoneBoxAgent 0.11.8`, `systemd --user` (`phonebox.service`), porta `8765`, `COSMIC Wayland` (`WAYLAND_DISPLAY=wayland-1`, `DISPLAY=:1`, `DBUS_SESSION_BUS_ADDRESS`, `PATH`), `az 2.94.1` + `azure-devops 1.0.11`.
 - Assumption: `scripts/install.sh` usa `uv` quando disponível com fallback automático para `python3 -m venv` + `pip`.

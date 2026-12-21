@@ -33,7 +33,8 @@ Esta história implementa a renderização visual completa do cabeçalho e das l
 
 - **E02-REQ-03 — Zero APIs de injeção HTML (`FR-21`, `INV-2`, `AD-9`):** O script de `widget/widget_tasks.html` shall construir todos os nós DOM exclusivamente com `document.createElement`, `textContent` e `addEventListener`, sem `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval`, `new Function` ou handlers inline `on*`.
 - **E02-REQ-07 — Cabeçalho fixo e tokens dark-first (`NFR-5`, `DESIGN.md`):** O widget shall exibir cabeçalho fixo (`Tarefas`, contador `tabular-nums`, pontos de saúde `AZ`/`GT` e idade relativa) sobre fundo root `transparent` compatível com `transparent: false|true`.
-- **E02-REQ-07 — Anatomia de linha e checkbox inquebrável (`EXPERIENCE.md`, `DESIGN.md`):** Cada linha shall renderizar checkbox `<button type="button">` à esquerda (`flex: 0 0 44px; min-width: 44px; min-height: 44px`) e corpo `<button type="button">` com título `15px` (`line-clamp: 2`, `overflow-wrap: anywhere`), badge `AZ`/`GT` (`< 300px`) ou `Azure`/`Google` (`>= 300px`) e subtítulo fallback (`Trabalho`/`Pessoal`).
+- **E02-REQ-07 — Cabeçalhos de seção colapsáveis (`UX-OQ-2`, `DESIGN.md`):** QUANDO `WIDGET_CONFIG.groupBy` estiver ativo (`list`, `type` ou `auto` em `source: "google"`), o widget shall agrupar tarefas sob botões de seção compactos (`24–26 px`, ex.: `▾ ESTUDOS (2)`, `▸ PESSOAL (4)`), colapsáveis ao toque para economizar altura em telas landscape.
+- **E02-REQ-07 — Anatomia de linha e checkbox inquebrável (`EXPERIENCE.md`, `DESIGN.md`, `UX-OQ-4`):** Cada linha shall renderizar checkbox `<button type="button">` aprovado à esquerda (`flex: 0 0 44px; min-width: 44px; min-height: 44px`) e corpo `<button type="button">` com título `15px` (`line-clamp: 2`, `overflow-wrap: anywhere`), badge `AZ`/`GT` (`< 300px`) ou `Azure`/`Google` (`>= 300px`) e subtítulo fallback (`Trabalho`/`Pessoal`).
 - **E02-REQ-07 — Acessibilidade básica e movimento (`EXPERIENCE.md`):** O widget shall definir `aria-label` nos botões (`Concluir: {title}`, `Abrir no PC: {title}`), `role="status"` nos banners, foco `:focus-visible` de `2px` e respeito a `prefers-reduced-motion: reduce`.
 
 ## Invariants & Boundaries
@@ -60,6 +61,6 @@ Verify: Renderizar o widget com payload hostil XSS e string de 120 chars sem esp
 
 ## Notes
 
-- Assumption: Posicionamento do checkbox à esquerda segue `UX-PRE-3` (alinhado ao checklist nativo `.cl-i` do PhoneBox).
-- Open question: **UX-OQ-4 (Gil)** — Confirmar preferência entre checkbox à esquerda ou à direita após teste visual.
-- Extra check (risco `high`): testar também strings hostis nos campos `subtitle`, `list_name` e `error_summary` (todos devem passar por `textContent`).
+- Decision: 2026-12-21 — **`UX-OQ-4` resolvida:** checkbox posicionado à **esquerda** (`44×44 px`) aprovado pelo Gil conforme mockup.
+- Decision: 2026-12-21 — **`UX-OQ-2` resolvida:** agrupamento visual com cabeçalhos compactos (`24–26 px`) colapsáveis ao toque.
+- Extra check (risco `high`): testar também strings hostis nos campos `subtitle`, `list_title`, `group` e `error_summary` (todos devem passar por `textContent`).
