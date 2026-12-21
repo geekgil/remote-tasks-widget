@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+# Segredos / tokens (NUNCA commitar)
+credentials.json
+token.json
+*.token
+.env
+.env.*
+# Estado local / pesquisa
+/tmp/
+.research/
+.bmad-help-setup-modules.toml
+# SO / editor
+.DS_Store
+.idea/
+.vscode/
