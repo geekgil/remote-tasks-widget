@@ -1,0 +1,179 @@
+"""Conector Azure DevOps via CLI `az boards` sem shell."""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+from typing import Any, Callable
+import urllib.parse
+
+from phonebox_tasks.config import AzureConfig
+from phonebox_tasks.connectors.base import (
+    ConnectorAuthError,
+    ConnectorError,
+    FetchedTask,
+    StoredTask,
+)
+
+QUERY_TIMEOUT_S = 20
+_AUTH_MARKERS = ("az login", "aadsts", "tf400813", "unauthorized")
+_HTTP_401_RE = re.compile(r"\b401\b")
+
+
+def _wiql_quote(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+def _is_auth_error(text: str) -> bool:
+    low = text.lower()
+    return any(marker in low for marker in _AUTH_MARKERS) or bool(_HTTP_401_RE.search(low))
+
+
+class AzureConnector:
+    """Consulta work items atribuídos a @me via `az boards query` (--detect false)."""
+
+    def __init__(
+        self,
+        config: AzureConfig,
+        *,
+        runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+    ) -> None:
+        self._config = config
+        self._runner = runner
+
+    def _build_wiql(self) -> str:
+        clauses = ["[System.AssignedTo] = @me"]
+        if self._config.projects:
+            vals = ", ".join(_wiql_quote(p) for p in self._config.projects)
+            clauses.append(f"[System.TeamProject] IN ({vals})")
+        if self._config.include_work_item_types:
+            vals = ", ".join(_wiql_quote(t) for t in self._config.include_work_item_types)
+            clauses.append(f"[System.WorkItemType] IN ({vals})")
+        if self._config.exclude_states:
+            vals = ", ".join(_wiql_quote(s) for s in self._config.exclude_states)
+            clauses.append(f"[System.State] NOT IN ({vals})")
+        where = " AND ".join(clauses)
+        return (
+            "SELECT [System.Id], [System.Title], [System.State], "
+            "[System.WorkItemType], [System.TeamProject] "
+            f"FROM WorkItems WHERE {where} "
+            "ORDER BY [System.ChangedDate] DESC"
+        )
+
+    def _build_command(self, wiql: str) -> list[str]:
+        cmd = [
+            self._config.cli_path,
+            "boards",
+            "query",
+            "--detect",
+            "false",
+            "--wiql",
+            wiql,
+            "--output",
+            "json",
+        ]
+        if self._config.org_url:
+            cmd.extend(["--org", self._config.org_url])
+        if len(self._config.projects) == 1:
+            cmd.extend(["--project", self._config.projects[0]])
+        else:
+            cmd.extend(["--project", ""])
+        return cmd
+
+    def _is_terminal(self, work_item_type: str, state: str) -> bool:
+        st_norm = state.strip().lower()
+        excluded = {s.strip().lower() for s in self._config.exclude_states}
+        if st_norm in excluded:
+            return True
+        complete_target = self._config.complete_state_by_type.get(
+            work_item_type, self._config.default_complete_state
+        )
+        return st_norm == complete_target.strip().lower()
+
+    def _build_item_url(self, project: str, wi_id: str, raw_item: dict[str, Any]) -> str:
+        org_base = self._config.org_url.rstrip("/")
+        if not org_base:
+            api_url = str(raw_item.get("url") or "")
+            parsed = urllib.parse.urlsplit(api_url)
+            if parsed.scheme and parsed.netloc:
+                if parsed.netloc.lower() == "dev.azure.com":
+                    org = next((s for s in parsed.path.split("/") if s and s != "_apis"), "")
+                    org_base = f"{parsed.scheme}://{parsed.netloc}/{org}" if org else ""
+                else:
+                    org_base = f"{parsed.scheme}://{parsed.netloc}"
+        if not org_base:
+            return ""
+        encoded_project = urllib.parse.quote(project, safe="")
+        if encoded_project:
+            return f"{org_base}/{encoded_project}/_workitems/edit/{wi_id}"
+        return f"{org_base}/_workitems/edit/{wi_id}"
+
+    def fetch(self) -> list[FetchedTask]:
+        cmd = self._build_command(self._build_wiql())
+        try:
+            res = self._runner(
+                cmd,
+                shell=False,
+                capture_output=True,
+                text=True,
+                timeout=QUERY_TIMEOUT_S,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise ConnectorError("timeout", f"Timeout ({QUERY_TIMEOUT_S}s) em az boards query") from exc
+        except OSError as exc:
+            raise ConnectorError("cli_error", f"Falha ao executar {self._config.cli_path}: {exc}") from exc
+
+        if res.returncode != 0:
+            err_text = (res.stderr or res.stdout or f"exit {res.returncode}").strip()
+            if _is_auth_error(err_text):
+                raise ConnectorAuthError(f"Sessão Azure expirada: {err_text}")
+            raise ConnectorError("cli_error", f"Erro az boards query: {err_text}")
+
+        try:
+            raw_items = json.loads(res.stdout or "[]")
+        except json.JSONDecodeError as exc:
+            raise ConnectorError("invalid_payload", f"JSON inválido do az boards: {exc.msg}") from exc
+
+        if not isinstance(raw_items, list):
+            raise ConnectorError("invalid_payload", "Resposta inesperada do az boards (não é lista)")
+
+        allowed_types = {t.strip().lower() for t in self._config.include_work_item_types}
+        tasks: list[FetchedTask] = []
+        for item in raw_items:
+            if not isinstance(item, dict):
+                continue
+            fields = item.get("fields") or {}
+            if not isinstance(fields, dict):
+                continue
+            wi_id = item.get("id") or fields.get("System.Id")
+            if wi_id is None:
+                continue
+            wi_id_str = str(wi_id)
+            wit = str(fields.get("System.WorkItemType") or "")
+            state = str(fields.get("System.State") or "")
+            if allowed_types and wit.strip().lower() not in allowed_types:
+                continue
+            if self._is_terminal(wit, state):
+                continue
+
+            project = str(fields.get("System.TeamProject") or "")
+            title = str(fields.get("System.Title") or "Sem título")
+            subtitle = f"Azure #{wi_id_str} · {state}" if state else f"Azure #{wi_id_str}"
+            tasks.append(
+                FetchedTask(
+                    source="azure",
+                    source_scope=project or "default",
+                    real_id=wi_id_str,
+                    title=title,
+                    subtitle=subtitle,
+                    url=self._build_item_url(project, wi_id_str, item),
+                    group=wit or None,
+                    work_item_type=wit or None,
+                    state=state or None,
+                )
+            )
+        return tasks
+
+    def complete(self, task: StoredTask) -> None:
+        raise NotImplementedError("AzureConnector.complete() será implementado na Story 3.2")
