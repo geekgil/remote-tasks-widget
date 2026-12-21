@@ -139,3 +139,29 @@ def test_rotating_handler_tightens_existing_0644_and_preserves_0600_on_rollover(
     assert stat.S_IMODE((tmp_path / "rot" / "action.log.1").stat().st_mode) == 0o600
     assert stat.S_IMODE((tmp_path / "rot" / "action.log.2").stat().st_mode) == 0o600
     assert not (tmp_path / "rot" / "action.log.3").exists()
+
+
+def test_json_line_formatter_redacts_nested_extra_fields(tmp_path: Path) -> None:
+    log_file = tmp_path / "nested" / "sync.log"
+    logger = get_logger("phonebox_tasks.test.nested", log_file)
+    logger.info(
+        "evento com extra",
+        extra={
+            "fields": {
+                "token": "top_secret",
+                "nested": {"Authorization": "Basic abc123", "msg": "Bearer xyz789"},
+                "items": ["ok", "client_secret=my_pass"],
+            }
+        },
+    )
+    for h in list(logger.handlers):
+        h.flush()
+        h.close()
+        logger.removeHandler(h)
+
+    raw = log_file.read_text(encoding="utf-8").strip()
+    for secret in ("top_secret", "abc123", "xyz789", "my_pass"):
+        assert secret not in raw
+    entry = json.loads(raw)
+    assert entry["token"] == REDACTED
+    assert entry["nested"]["Authorization"] == REDACTED

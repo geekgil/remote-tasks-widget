@@ -81,6 +81,24 @@ class PrivateRotatingFileHandler(RotatingFileHandler):
                 os.chmod(backup, 0o600)
 
 
+_SENSITIVE_FIELD_KEYS = frozenset(
+    {"token", "access_token", "refresh_token", "client_secret", "authorization", "webhooktoken"}
+)
+
+
+def _redact_value(value: Any) -> Any:
+    if isinstance(value, str):
+        return redact_secrets(value)
+    if isinstance(value, dict):
+        return {
+            k: (REDACTED if str(k).lower() in _SENSITIVE_FIELD_KEYS else _redact_value(v))
+            for k, v in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        return [_redact_value(item) for item in value]
+    return value
+
+
 class JsonLineFormatter(logging.Formatter):
     """Formata registros de log em JSON-line UTF-8 com sanitização."""
 
@@ -95,6 +113,15 @@ class JsonLineFormatter(logging.Formatter):
         }
         if record.exc_info:
             payload["exc"] = redact_secrets(self.formatException(record.exc_info))
+        extra_fields = getattr(record, "fields", None)
+        if isinstance(extra_fields, dict):
+            for k, v in extra_fields.items():
+                if k not in payload:
+                    payload[k] = (
+                        REDACTED
+                        if str(k).lower() in _SENSITIVE_FIELD_KEYS
+                        else _redact_value(v)
+                    )
         return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
 
 
