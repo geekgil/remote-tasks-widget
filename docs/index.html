@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PhoneBox Remote Tasks Widget</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 40px 20px;
+      background: #06080b;
+      color: #eef2f6;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.6;
+    }
+    main {
+      max-width: 720px;
+      margin: 0 auto;
+      background: #0f141b;
+      border: 1px solid #1e293b;
+      border-radius: 14px;
+      padding: 32px;
+    }
+    h1 { margin: 0 0 8px; font-size: 1.75rem; color: #f8fafc; }
+    h2 { margin-top: 28px; font-size: 1.15rem; color: #60a5fa; }
+    p, li { color: #cbd5e1; }
+    .badge {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: #172554;
+      color: #93c5fd;
+      margin-bottom: 14px;
+    }
+    a { color: #38bdf8; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    footer {
+      margin-top: 32px;
+      padding-top: 16px;
+      border-top: 1px solid #1e293b;
+      font-size: 0.9rem;
+      color: #94a3b8;
+      display: flex;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <span class="badge">Local-first Desktop Tool · Linux</span>
+    <h1>PhoneBox Remote Tasks Widget</h1>
+    <p>
+      Aplicativo utilitário local para Linux que sincroniza tarefas do
+      <strong>Azure DevOps</strong> e do <strong>Google Tarefas</strong> com um
+      widget <em>Custom HTML</em> no painel de mesa
+      <a href="https://github.com/ersinkoc/phonebox" rel="noopener">PhoneBox</a>,
+      permitindo visualizar, abrir no navegador e concluir tarefas pelo celular.
+    </p>
+
+    <h2>Como funciona</h2>
+    <ul>
+      <li>Execução 100% local na máquina Linux do usuário (sem servidor intermediário).</li>
+      <li>Comunicação com o Google Tarefas diretamente via API oficial (OAuth2 Desktop).</li>
+      <li>Envio das tarefas apenas para o agente local do PhoneBox em <code>127.0.0.1</code>.</li>
+      <li>Credenciais e tokens armazenados exclusivamente no computador do usuário com permissão <code>0600</code>.</li>
+    </ul>
+
+    <footer>
+      <a href="privacy.html">Política de Privacidade</a>
+      <a href="https://github.com/geekgil/remote-tasks-widget" rel="noopener">Repositório no GitHub</a>
+      <span>Licença MITNC-1.0</span>
+    </footer>
+  </main>
+</body>
+</html>

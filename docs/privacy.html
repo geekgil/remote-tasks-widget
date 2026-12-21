@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Política de Privacidade — PhoneBox Remote Tasks Widget</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 40px 20px;
+      background: #06080b;
+      color: #eef2f6;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.65;
+    }
+    main {
+      max-width: 720px;
+      margin: 0 auto;
+      background: #0f141b;
+      border: 1px solid #1e293b;
+      border-radius: 14px;
+      padding: 32px;
+    }
+    h1 { margin: 0 0 6px; font-size: 1.65rem; color: #f8fafc; }
+    h2 { margin-top: 26px; font-size: 1.1rem; color: #60a5fa; }
+    p, li { color: #cbd5e1; }
+    .meta { font-size: 0.9rem; color: #94a3b8; margin-bottom: 24px; }
+    code {
+      background: #1e293b;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.9em;
+    }
+    a { color: #38bdf8; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    footer {
+      margin-top: 32px;
+      padding-top: 16px;
+      border-top: 1px solid #1e293b;
+      font-size: 0.9rem;
+      color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Política de Privacidade</h1>
+    <p class="meta">PhoneBox Remote Tasks Widget · Última atualização: 21 de dezembro de 2026</p>
+
+    <h2>1. Visão geral</h2>
+    <p>
+      O <strong>PhoneBox Remote Tasks Widget</strong> é uma ferramenta desktop local
+      e de código disponível voltada para uso pessoal em Linux. Não existe servidor
+      remoto, conta própria, banco de dados externo ou coleta de telemetria mantida
+      pelo desenvolvedor.
+    </p>
+
+    <h2>2. Dados do Google acessados</h2>
+    <p>
+      Quando autorizado pelo próprio usuário via OAuth2 Desktop, o aplicativo solicita
+      exclusivamente o escopo <code>https://www.googleapis.com/auth/tasks</code> para:
+    </p>
+    <ul>
+      <li>Listar as listas de tarefas e os itens pendentes da conta Google autenticada.</li>
+      <li>Marcar uma tarefa como concluída quando o usuário acionar o checkbox no painel PhoneBox.</li>
+    </ul>
+
+    <h2>3. Armazenamento e uso local</h2>
+    <ul>
+      <li>As credenciais OAuth (<code>credentials.json</code>) e o token de acesso/renovação (<code>token.json</code>) ficam salvos apenas no diretório local do usuário (<code>~/.config/phonebox-tasks/</code>), com permissão <code>0600</code>.</li>
+      <li>Os títulos e identificadores de tarefas sincronizados são armazenados localmente em <code>~/.local/state/phonebox-tasks/state.json</code> (permissão <code>0600</code>) e enviados apenas ao agente local do PhoneBox em <code>http://127.0.0.1:8765</code>.</li>
+      <li>Nenhum dado é enviado para servidores do autor ou de terceiros.</li>
+    </ul>
+
+    <h2>4. Compartilhamento e revogação</h2>
+    <p>
+      O aplicativo não vende, transfere ou compartilha dados com terceiros, e não
+      utiliza dados do Google para publicidade ou treinamento de modelos de IA.
+      O usuário pode revogar o acesso a qualquer momento nas configurações de
+      <a href="https://myaccount.google.com/permissions" rel="noopener">permissões da Conta Google</a>
+      e remover os arquivos locais <code>token.json</code> e <code>state.json</code>.
+    </p>
+
+    <h2>5. Contato e código-fonte</h2>
+    <p>
+      Dúvidas ou problemas podem ser reportados no repositório público:
+      <a href="https://github.com/geekgil/remote-tasks-widget" rel="noopener">github.com/geekgil/remote-tasks-widget</a>.
+    </p>
+
+    <footer>
+      <a href="./">← Voltar para a página inicial</a>
+    </footer>
+  </main>
+</body>
+</html>

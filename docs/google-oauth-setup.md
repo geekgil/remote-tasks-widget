@@ -24,30 +24,43 @@ Guia passo a passo para gerar o arquivo `credentials.json` usado pelo `GoogleTas
 
 ---
 
-## 3. Configurar a Tela de Consentimento OAuth (Google Auth Platform)
+## 3. Configurar o Google Auth Platform (Branding, Escopos e Publicação)
 
-1. No menu lateral, vá em **APIs e serviços → Tela de permissão OAuth** (*OAuth consent screen*) — nas telas mais novas aparece como **Google Auth Platform → Branding / Audience**.
-2. Em **Tipo de usuário** (*User type / Audience*), selecione **Externo** (*External*) e clique em **Criar** (*Create*).
-3. Preencha os campos obrigatórios mínimos:
+Na interface atual do **Google Auth Platform**, o botão **Publicar app** exige que **Nome do app**, **E-mail de suporte**, **Página inicial** e **Política de Privacidade** estejam preenchidos em **Branding**. Este repositório já inclui duas páginas estáticas em `docs/index.html` e `docs/privacy.html` prontas para o **GitHub Pages** (`https://<seu-usuario>.github.io/remote-tasks-widget/`).
+
+### 3.1. Branding
+1. No menu lateral, abra **Google Auth Platform → Branding**.
+2. Preencha:
    - **Nome do app:** `PhoneBox Remote Tasks`
-   - **E-mail de suporte:** seu próprio e-mail Google
-   - **E-mail do desenvolvedor:** seu próprio e-mail Google
-4. Clique em **Salvar e continuar**.
-5. Em **Acesso a dados / Escopos** (*Scopes*): clique em **Adicionar ou remover escopos**, procure `https://www.googleapis.com/auth/tasks` (ler, criar, editar e concluir tarefas), marque e clique em **Atualizar → Salvar e continuar**.
-6. Em **Usuários de teste** (*Test users*): adicione **o seu próprio e-mail Google** e salve.
+   - **E-mail para suporte do usuário:** seu e-mail Google
+   - **Logotipo do app:** **deixe em branco** (enviar logotipo aciona verificação formal do Google)
+   - **Página inicial do aplicativo:** `https://<seu-usuario>.github.io/remote-tasks-widget/`
+   - **Link da Política de Privacidade:** `https://<seu-usuario>.github.io/remote-tasks-widget/privacy.html`
+   - **Domínios autorizados:** `github.io`
+   - **Dados de contato do desenvolvedor:** seu e-mail Google
+3. Clique em **Salvar**.
+
+### 3.2. Acesso a dados (Escopos)
+1. No menu lateral, abra **Acesso a dados**.
+2. Clique em **Adicionar ou remover escopos**, procure `https://www.googleapis.com/auth/tasks` (ler, criar, editar e concluir tarefas), marque e clique em **Atualizar → Salvar**.
+
+### 3.3. Público-alvo (Publicar app para evitar expiração de 7 dias)
+1. No menu lateral, abra **Público-alvo**.
+2. Em **Tipo de usuário**, mantenha **Externo**.
+3. Adicione o seu próprio e-mail Google em **Usuários de teste** (caso precise testar antes de publicar).
+4. Clique em **Publicar app** → **Confirmar** para mudar o status para **Em produção**.
 
 > [!IMPORTANT]
-> **Dica crucial para não perder o login toda semana (limite de 7 dias):**  
-> Enquanto o app estiver em status **Em teste** (*Testing*), o Google revoga automaticamente o `refresh_token` a cada **7 dias**, forçando você a autenticar de novo.  
-> Como o app é **estritamente pessoal** (só a sua conta Google vai acessá-lo), na aba **Público-alvo / Audience** (ou *OAuth consent screen*), clique em **Publicar app** (*Publish app*) → **Confirmar** para mudar o status para **Em produção** (*In production*).  
-> Você **não** precisa passar pela verificação paga/formal do Google para usar o próprio app pessoal: ao fazer login na etapa 5, basta clicar em **Avançado → Acessar PhoneBox Remote Tasks (não seguro)**.
+> **Por que publicar mesmo para uso pessoal?**  
+> Enquanto o app estiver em status **Testando** (*Testing*), o Google revoga automaticamente o `refresh_token` a cada **7 dias**, forçando você a autenticar de novo.  
+> Como o app é **estritamente pessoal**, você **não** precisa enviar nada na **Central de verificação**: ao fazer login na etapa 6, basta clicar em **Avançado → Acessar PhoneBox Remote Tasks (não seguro)**.
 
 ---
 
 ## 4. Criar a credencial OAuth2 Desktop (`credentials.json`)
 
-1. No menu lateral, vá em **APIs e serviços → Credenciais** (*Credentials*) — ou **Google Auth Platform → Clients**.
-2. Clique em **+ Criar credenciais → ID do cliente OAuth** (*Create credentials → OAuth client ID*).
+1. No menu lateral, abra **Clientes** (*Clients*).
+2. Clique em **+ Criar cliente** (*Create client*).
 3. Em **Tipo de aplicativo** (*Application type*), escolha **App para computador** (*Desktop app*).
 4. Nome: `phonebox-tasks-linux`.
 5. Clique em **Criar** (*Create*).
