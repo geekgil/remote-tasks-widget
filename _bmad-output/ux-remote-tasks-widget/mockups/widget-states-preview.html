@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Remote Tasks Widget — Preview Interativo de Estados</title>
+<style>
+  :root {
+    --page-bg: #05070a;
+    --panel-bg: #0c1016;
+    --panel-line: rgba(255,255,255,0.09);
+    --text: #eef2f6;
+    --muted: #8a94a3;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --err: #ef4444;
+    --az: #60a5fa;
+    --gt: #2dd4bf;
+    font-family: Roboto, "Segoe UI", system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--page-bg); color: var(--text); min-height: 100vh; }
+  .shell { max-width: 1040px; margin: 0 auto; padding: 20px 16px 32px; display: flex; flex-direction: column; gap: 16px; }
+  .topbar { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--panel-line); padding-bottom: 12px; }
+  .topbar h1 { margin: 0; font-size: 18px; font-weight: 600; }
+  .topbar p { margin: 0; font-size: 12px; color: var(--muted); }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .ctrl-group { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; border-radius: 10px; background: var(--panel-bg); border: 1px solid var(--panel-line); }
+  .ctrl-btn {
+    border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.04); color: var(--text);
+    padding: 6px 10px; border-radius: 7px; font-size: 12px; font-weight: 500; cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease;
+  }
+  .ctrl-btn:hover { background: rgba(255,255,255,0.09); }
+  .ctrl-btn.active { background: rgba(96,165,250,0.2); border-color: rgba(96,165,250,0.65); color: #bfdbfe; }
+  .stage { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 16px; align-items: start; }
+  @media (max-width: 820px) { .stage { grid-template-columns: 1fr; } }
+
+  /* Simulação da moldura do PhoneBox */
+  .desk {
+    border-radius: 18px; padding: 24px; min-height: 360px; display: grid; place-items: center;
+    background:
+      radial-gradient(60% 80% at 78% 25%, rgba(45,212,191,0.18), transparent 70%),
+      radial-gradient(50% 60% at 10% 100%, rgba(96,165,250,0.10), transparent 70%),
+      #06080b;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .pb-card {
+    width: 440px; max-width: 100%; height: 290px; border-radius: 16px; overflow: hidden;
+    background: rgba(255,255,255,0.045); border: 1px solid rgba(255,255,255,0.09);
+    box-shadow: 0 18px 48px rgba(0,0,0,0.45);
+    transition: width 180ms ease, height 180ms ease, background 180ms ease, border-color 180ms ease;
+  }
+  .pb-card.compact { width: 256px; height: 320px; }
+  .pb-card.transparent { background: transparent; border-color: rgba(255,255,255,0.03); box-shadow: none; }
+  .pb-note { margin-top: 10px; font-size: 11px; color: var(--muted); text-align: center; }
+
+  /* === CSS DO WIDGET REAL (fragmento compatível com HTML_PRELUDE) === */
+  .rt-root {
+    display: flex; flex-direction: column; height: 100%; padding: 10px; gap: 8px;
+    background: transparent; color: #eef2f6; overflow: hidden;
+    font-family: Roboto, "Segoe UI", system-ui, sans-serif;
+    container-type: inline-size;
+  }
+  .rt-header {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    min-height: 26px; padding: 0 2px 6px; border-bottom: 1px solid rgba(255,255,255,0.08);
+    flex-shrink: 0;
+  }
+  .rt-head-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .rt-title { font-size: 13px; font-weight: 600; letter-spacing: 0.02em; color: #a3aec0; }
+  .rt-count {
+    font-size: 12px; font-weight: 700; color: #eef2f6; font-variant-numeric: tabular-nums;
+    background: rgba(255,255,255,0.08); padding: 1px 7px; border-radius: 9999px;
+  }
+  .rt-dots { display: flex; align-items: center; gap: 6px; }
+  .rt-src-dot { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: #748094; }
+  .rt-dot { width: 7px; height: 7px; border-radius: 9999px; background: #22c55e; flex-shrink: 0; }
+  .rt-dot.warn { background: #f59e0b; }
+  .rt-dot.error { background: #ef4444; }
+  .rt-dot.off { background: #5b6472; }
+  .rt-age { font-size: 12px; font-weight: 500; color: #748094; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rt-age.stale { color: #f59e0b; }
+
+  .rt-banners { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
+  .rt-banner {
+    display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 6px;
+    font-size: 12px; font-weight: 500; line-height: 1.3; border: 1px solid transparent;
+    overflow-wrap: anywhere;
+  }
+  .rt-banner.warn { background: rgba(245,158,11,0.12); border-color: rgba(245,158,11,0.45); color: #fbbf24; }
+  .rt-banner.error { background: rgba(239,68,68,0.13); border-color: rgba(239,68,68,0.45); color: #fca5a5; }
+  .rt-banner.dismissible { cursor: pointer; }
+
+  .rt-list {
+    flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain;
+    touch-action: pan-y; display: flex; flex-direction: column; gap: 6px; padding-right: 2px;
+    scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.2) transparent;
+  }
+  .rt-row {
+    display: flex; align-items: stretch; min-height: 52px; border-radius: 10px;
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
+    overflow: hidden; transition: opacity 150ms ease, background 120ms ease; flex-shrink: 0;
+  }
+  .rt-row.completing { opacity: 0.55; }
+  .rt-check {
+    flex: 0 0 44px; min-width: 44px; min-height: 44px; border: 0; background: transparent;
+    display: grid; place-items: center; cursor: pointer; padding: 0;
+    border-right: 1px solid rgba(255,255,255,0.05);
+  }
+  .rt-check:active { background: rgba(255,255,255,0.08); }
+  .rt-check:focus-visible, .rt-body:focus-visible { outline: 2px solid #60a5fa; outline-offset: -2px; }
+  .rt-check:disabled { cursor: default; }
+  .rt-box {
+    width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid #475569;
+    display: grid; place-items: center; font-size: 13px; font-weight: 800; color: #06080b;
+    transition: background 120ms ease, border-color 120ms ease;
+  }
+  .rt-row.completing .rt-box { background: #22c55e; border-color: #22c55e; }
+  .rt-body {
+    flex: 1; min-width: 0; border: 0; background: transparent; color: inherit; text-align: left;
+    padding: 8px 10px; display: flex; flex-direction: column; justify-content: center; gap: 4px;
+    cursor: pointer; font: inherit;
+  }
+  .rt-body:active { background: rgba(255,255,255,0.08); }
+  .rt-body:disabled { cursor: default; }
+  .rt-item-title {
+    font-size: 15px; font-weight: 500; line-height: 1.28; color: #eef2f6;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden; overflow-wrap: anywhere;
+  }
+  .rt-row.completing .rt-item-title { text-decoration: line-through; color: #a3aec0; }
+  .rt-meta { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .rt-badge {
+    flex-shrink: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
+    padding: 1px 6px; border-radius: 6px; border: 1px solid transparent; line-height: 1.3;
+  }
+  .rt-badge.azure { background: rgba(96,165,250,0.14); border-color: rgba(96,165,250,0.4); color: #93c5fd; }
+  .rt-badge.google { background: rgba(45,212,191,0.13); border-color: rgba(45,212,191,0.4); color: #5eead4; }
+  .rt-badge-long { display: inline; }
+  .rt-badge-short { display: none; }
+  @container (max-width: 299px) {
+    .rt-badge-long { display: none; }
+    .rt-badge-short { display: inline; }
+  }
+  .rt-sub {
+    font-size: 12px; color: #8a94a3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .rt-empty {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; gap: 6px; padding: 12px;
+  }
+  .rt-empty-icon {
+    width: 36px; height: 36px; border-radius: 9999px; display: grid; place-items: center;
+    font-size: 18px; font-weight: 700; border: 1.5px solid rgba(34,197,94,0.5);
+    background: rgba(34,197,94,0.14); color: #4ade80;
+  }
+  .rt-empty-icon.err { border-color: rgba(239,68,68,0.5); background: rgba(239,68,68,0.14); color: #f87171; }
+  .rt-empty-title { font-size: 15px; font-weight: 600; color: #eef2f6; }
+  .rt-empty-sub { font-size: 12px; color: #8a94a3; max-width: 26ch; }
+  .rt-skel {
+    height: 52px; border-radius: 10px; background: rgba(255,255,255,0.045);
+    border: 1px solid rgba(255,255,255,0.05); flex-shrink: 0;
+  }
+  .rt-footer {
+    text-align: center; font-size: 11px; color: #748094; padding: 4px 0 2px; flex-shrink: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rt-row, .rt-box, .pb-card { transition: none; }
+  }
+
+  /* Log do simulador PhoneBox */
+  .log-box {
+    background: var(--panel-bg); border: 1px solid var(--panel-line); border-radius: 12px;
+    padding: 12px; display: flex; flex-direction: column; gap: 8px; max-height: 360px;
+  }
+  .log-box h2 { margin: 0; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .log-list {
+    overflow-y: auto; display: flex; flex-direction: column; gap: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px;
+  }
+  .log-entry { padding: 5px 7px; border-radius: 6px; background: rgba(255,255,255,0.04); color: #cbd5e1; word-break: break-word; }
+  .log-entry.run { border-left: 2px solid #22c55e; }
+  .log-entry.warn { border-left: 2px solid #f59e0b; }
+</style>
+</head>
+<body>
+  <div class="shell">
+    <div class="topbar">
+      <h1>Remote Tasks Widget — Preview Interativo</h1>
+      <p>Mockup autossuficiente simulando <code>window.phonebox</code>, envelope <code>{ data, at, expiresAt }</code>, fila FIFO (350 ms) e DOM seguro (zero <code>innerHTML</code>).</p>
+    </div>
+
+    <div class="controls" id="state-controls"></div>
+    <div class="controls" id="host-controls"></div>
+
+    <div class="stage">
+      <div>
+        <div class="desk">
+          <div class="pb-card" id="pb-card">
+            <div class="rt-root" id="rt-root"></div>
+          </div>
+        </div>
+        <div class="pb-note" id="pb-note"></div>
+      </div>
+
+      <div class="log-box">
+        <h2>Log simulado de chamadas (<code>phonebox.run</code>)</h2>
+        <div class="log-list" id="log-list"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function () {
+  var PUSH_KEY = 'minhas_tarefas';
+  var QUEUE_GAP_MS = 350;
+  var OPEN_COOLDOWN_MS = 600;
+  var OPTIMISTIC_TIMEOUT_MS = 15000;
+  var MAX_SEQ_ID = 999999;
+
+  var logList = document.getElementById('log-list');
+  var pbCard = document.getElementById('pb-card');
+  var pbNote = document.getElementById('pb-note');
+  var root = document.getElementById('rt-root');
+
+  function addLog(text, kind) {
+    var row = document.createElement('div');
+    row.className = 'log-entry ' + (kind || '');
+    var ts = new Date().toLocaleTimeString('pt-BR', { hour12: false });
+    row.textContent = '[' + ts + '] ' + text;
+    logList.prepend(row);
+    while (logList.children.length > 30) logList.removeChild(logList.lastChild);
+  }
+
+  // Simula o bridge window.phonebox do PhoneBox
+  var subs = {};
+  var mockData = { push: {} };
+  var simulateTimeout = false;
+
+  window.phonebox = {
+    data: mockData,
+    on: function (kind, fn) {
+      (subs[kind] = subs[kind] || []).push(fn);
+      if (mockData[kind] !== undefined) fn(mockData[kind]);
+    },
+    run: function (id, val) {
+      addLog('phonebox.run("' + id + '", ' + val + ')', 'run');
+      if (id === 'concluir-tarefa' && !simulateTimeout) {
+        setTimeout(function () {
+          var cur = mockData.push[PUSH_KEY];
+          if (!cur || !cur.data || !Array.isArray(cur.data.items)) return;
+          var nextItems = cur.data.items.filter(function (it) { return it.seq_id !== val; });
+          emitPush(Object.assign({}, cur, {
+            at: Date.now(),
+            data: Object.assign({}, cur.data, { items: nextItems })
+          }));
+        }, 700);
+      }
+    }
+  };
+
+  function emitPush(entry) {
+    if (entry === undefined) delete mockData.push[PUSH_KEY];
+    else mockData.push[PUSH_KEY] = entry;
+    (subs.push || []).forEach(function (fn) { fn(mockData.push); });
+  }
+
+  // === LÓGICA DO WIDGET ===
+  var lastPushMap = null;
+  var pendingDone = Object.create(null); // seq_id -> { timer, startedAt }
+  var lastOpenAt = Object.create(null);
+  var transientBanner = '';
+  var queues = Object.create(null); // shortcutId -> { list:[], timer:0 }
+
+  function enqueueRun(id, seqId) {
+    if (!Number.isInteger(seqId) || seqId < 0 || seqId > MAX_SEQ_ID) {
+      addLog('Bloqueado seq_id inválido: ' + String(seqId), 'warn');
+      return;
+    }
+    var q = queues[id] || (queues[id] = { list: [], timer: 0 });
+    q.list.push(seqId);
+    if (!q.timer) pumpQueue(id);
+  }
+
+  function pumpQueue(id) {
+    var q = queues[id];
+    if (!q || q.list.length === 0) { if (q) q.timer = 0; return; }
+    var next = q.list.shift();
+    window.phonebox.run(id, next);
+    q.timer = setTimeout(function () { pumpQueue(id); }, QUEUE_GAP_MS);
+  }
+
+  function formatAge(refMs) {
+    if (!refMs || !isFinite(refMs)) return '—';
+    var diffSec = Math.max(0, Math.floor((Date.now() - refMs) / 1000));
+    if (diffSec < 60) return 'agora';
+    var mins = Math.floor(diffSec / 60);
+    if (mins < 60) return 'há ' + mins + ' min';
+    return 'há ' + Math.floor(mins / 60) + ' h';
+  }
+
+  function isStale(entry, payload) {
+    var now = Date.now();
+    if (entry.expiresAt && entry.expiresAt <= now) return true;
+    var genMs = payload.generated_at ? Date.parse(payload.generated_at) : NaN;
+    var refAt = Math.min(entry.at || Infinity, isFinite(genMs) ? genMs : Infinity);
+    var maxAgeMs = Math.max(60, Number(payload.sync_interval_s) || 120) * 3 * 1000;
+    return isFinite(refAt) && (now - refAt > maxAgeMs);
+  }
+
+  function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
+
+  function mk(tag, cls, text) {
+    var el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text !== undefined && text !== null) el.textContent = String(text);
+    return el;
+  }
+
+  function truncate(s, max) {
+    s = String(s || '');
+    return s.length > max ? s.slice(0, max - 1) + '…' : s;
+  }
+
+  function renderWidget(pushMap) {
+    lastPushMap = pushMap || {};
+    clear(root);
+
+    var entry = lastPushMap[PUSH_KEY];
+    var payload = entry && entry.data;
+
+    // Header
+    var header = mk('div', 'rt-header');
+    var hLeft = mk('div', 'rt-head-left');
+    hLeft.appendChild(mk('span', 'rt-title', 'Tarefas'));
+
+    var items = payload && Array.isArray(payload.items) ? payload.items : [];
+    var sources = (payload && payload.sources) || {};
+    var stale = entry && payload ? isStale(entry, payload) : false;
+
+    var countLabel = entry && payload ? String(items.length) : '—';
+    hLeft.appendChild(mk('span', 'rt-count', countLabel));
+
+    if (entry && payload) {
+      var dots = mk('div', 'rt-dots');
+      [['azure', 'AZ'], ['google', 'GT']].forEach(function (pair) {
+        var s = sources[pair[0]] || {};
+        var wrap = mk('span', 'rt-src-dot');
+        var dot = mk('span', 'rt-dot');
+        if (s.status === 'auth_expired' || s.status === 'error') dot.classList.add('error');
+        else if (s.status === 'stale' || stale) dot.classList.add('warn');
+        else if (s.status === 'disabled') dot.classList.add('off');
+        wrap.appendChild(dot);
+        wrap.appendChild(mk('span', '', pair[1]));
+        dots.appendChild(wrap);
+      });
+      hLeft.appendChild(dots);
+    }
+
+    var genMs = payload && payload.generated_at ? Date.parse(payload.generated_at) : NaN;
+    var refAt = entry ? Math.min(entry.at || Infinity, isFinite(genMs) ? genMs : Infinity) : NaN;
+    var ageText = !entry ? '—' : formatAge(refAt) + (stale ? ' · antigo' : '');
+    var ageEl = mk('span', 'rt-age' + (stale ? ' stale' : ''), ageText);
+
+    header.appendChild(hLeft);
+    header.appendChild(ageEl);
+    root.appendChild(header);
+
+    // Carregando inicial
+    if (!entry || !payload) {
+      var skelWrap = mk('div', 'rt-list');
+      skelWrap.appendChild(mk('div', 'rt-skel'));
+      skelWrap.appendChild(mk('div', 'rt-skel'));
+      skelWrap.appendChild(mk('div', 'rt-skel'));
+      var note = mk('div', 'rt-footer', 'Aguardando primeira sincronização…');
+      root.appendChild(skelWrap);
+      root.appendChild(note);
+      return;
+    }
+
+    // Limpa travas otimistas de itens que já sumiram do payload
+    var presentIds = Object.create(null);
+    items.forEach(function (it) { presentIds[it.seq_id] = true; });
+    Object.keys(pendingDone).forEach(function (k) {
+      if (!presentIds[k]) {
+        clearTimeout(pendingDone[k].timer);
+        delete pendingDone[k];
+      }
+    });
+
+    // Banners
+    var banners = mk('div', 'rt-banners');
+    banners.setAttribute('role', 'status');
+    if (transientBanner) {
+      var tb = mk('div', 'rt-banner warn dismissible', transientBanner);
+      tb.addEventListener('click', function () { transientBanner = ''; renderWidget(lastPushMap); });
+      banners.appendChild(tb);
+    }
+    if (stale) banners.appendChild(mk('div', 'rt-banner warn', 'Dados podem estar desatualizados.'));
+
+    var errSources = 0;
+    [['azure', 'Azure'], ['google', 'Google']].forEach(function (pair) {
+      var s = sources[pair[0]];
+      if (!s) return;
+      if (s.status === 'auth_expired') {
+        errSources++;
+        var msg = pair[0] === 'azure'
+          ? 'Azure: login expirado. Rode az login no PC.'
+          : 'Google: token expirado. Renove o OAuth no PC.';
+        banners.appendChild(mk('div', 'rt-banner error', msg));
+      } else if (s.status === 'error') {
+        errSources++;
+        var detail = truncate(s.error_summary || 'erro inesperado', 90);
+        banners.appendChild(mk('div', 'rt-banner error', pair[1] + ': falha ao sincronizar (' + detail + ').'));
+      }
+    });
+    if (banners.children.length > 0) root.appendChild(banners);
+
+    // Estados vazios
+    if (items.length === 0) {
+      var empty = mk('div', 'rt-empty');
+      if (errSources >= 2) {
+        empty.appendChild(mk('div', 'rt-empty-icon err', '!'));
+        empty.appendChild(mk('div', 'rt-empty-title', 'Sem conexão com as fontes'));
+        empty.appendChild(mk('div', 'rt-empty-sub', 'Verifique o sync e os logs no PC.'));
+      } else {
+        empty.appendChild(mk('div', 'rt-empty-icon', '✓'));
+        empty.appendChild(mk('div', 'rt-empty-title', 'Tudo em dia'));
+        empty.appendChild(mk('div', 'rt-empty-sub', 'Nenhuma tarefa pendente nas fontes ativas.'));
+      }
+      root.appendChild(empty);
+      return;
+    }
+
+    // Lista rolável
+    var list = mk('div', 'rt-list');
+    items.forEach(function (item) {
+      var isPending = !!pendingDone[item.seq_id];
+      var row = mk('div', 'rt-row' + (isPending ? ' completing' : ''));
+
+      var checkBtn = mk('button', 'rt-check');
+      checkBtn.type = 'button';
+      checkBtn.disabled = isPending;
+      checkBtn.setAttribute('aria-pressed', isPending ? 'true' : 'false');
+      checkBtn.setAttribute('aria-label', (isPending ? 'Concluindo: ' : 'Concluir: ') + String(item.title || ''));
+      checkBtn.appendChild(mk('span', 'rt-box', isPending ? '✓' : ''));
+      checkBtn.addEventListener('click', function () {
+        if (pendingDone[item.seq_id]) return;
+        transientBanner = '';
+        pendingDone[item.seq_id] = {
+          startedAt: Date.now(),
+          timer: setTimeout(function () {
+            delete pendingDone[item.seq_id];
+            transientBanner = 'Sem confirmação para concluir — tente novamente.';
+            addLog('Timeout otimista em seq_id=' + item.seq_id + ' (visual revertido)', 'warn');
+            renderWidget(lastPushMap);
+          }, OPTIMISTIC_TIMEOUT_MS)
+        };
+        enqueueRun('concluir-tarefa', item.seq_id);
+        renderWidget(lastPushMap);
+      });
+
+      var bodyBtn = mk('button', 'rt-body');
+      bodyBtn.type = 'button';
+      bodyBtn.disabled = isPending;
+      bodyBtn.setAttribute('aria-label', 'Abrir no PC: ' + String(item.title || ''));
+      bodyBtn.appendChild(mk('div', 'rt-item-title', item.title || 'Sem título'));
+
+      var meta = mk('div', 'rt-meta');
+      var isAzure = item.source === 'azure';
+      var badge = mk('span', 'rt-badge ' + (isAzure ? 'azure' : 'google'));
+      badge.appendChild(mk('span', 'rt-badge-long', isAzure ? 'Azure' : 'Google'));
+      badge.appendChild(mk('span', 'rt-badge-short', isAzure ? 'AZ' : 'GT'));
+      meta.appendChild(badge);
+      meta.appendChild(mk('span', 'rt-sub', item.subtitle || item.list_name || (isAzure ? 'Trabalho' : 'Pessoal')));
+      bodyBtn.appendChild(meta);
+
+      bodyBtn.addEventListener('click', function () {
+        var now = Date.now();
+        if (now - (lastOpenAt[item.seq_id] || 0) < OPEN_COOLDOWN_MS) return;
+        lastOpenAt[item.seq_id] = now;
+        enqueueRun('abrir-tarefa', item.seq_id);
+      });
+
+      row.appendChild(checkBtn);
+      row.appendChild(bodyBtn);
+      list.appendChild(row);
+    });
+    root.appendChild(list);
+
+    if (payload.truncated && payload.omitted_count > 0) {
+      var n = payload.omitted_count;
+      root.appendChild(mk('div', 'rt-footer', '+' + n + (n === 1 ? ' tarefa omitida' : ' tarefas omitidas')));
+    }
+  }
+
+  window.phonebox.on('push', renderWidget);
+
+  // === CENÁRIOS DE PREVIEW ===
+  function baseItems() {
+    return [
+      { seq_id: 41, source: 'azure', title: 'Corrigir validação de state em sync_tasks.py', subtitle: 'Active · Sprint 14' },
+      { seq_id: 42, source: 'google', title: 'Comprar filtro de café', subtitle: 'Pessoal' },
+      { seq_id: 43, source: 'azure', title: 'Revisar PR #128 do widget Custom HTML com título longo para testar duas linhas e truncamento seguro', subtitle: 'Code Review · remote-tasks' },
+      { seq_id: 44, source: 'google', title: 'Agendar revisão do carro', subtitle: 'Pessoal' },
+      { seq_id: 45, source: 'azure', title: 'Documentar snippet de config.json com IDs com hífen', subtitle: 'New · Backlog' },
+      { seq_id: 46, source: 'google', title: 'Enviar comprovante de condomínio', subtitle: 'Financeiro' }
+    ];
+  }
+
+  function buildScenario(name) {
+    transientBanner = '';
+    simulateTimeout = false;
+    var now = Date.now();
+    if (name === 'loading') return undefined;
+    if (name === 'empty') {
+      return { at: now, expiresAt: null, data: { generated_at: new Date(now).toISOString(), sync_interval_s: 120, sources: { azure: { status: 'ok' }, google: { status: 'ok' } }, truncated: false, omitted_count: 0, items: [] } };
+    }
+    if (name === 'populated') {
+      return { at: now - 45000, expiresAt: null, data: { generated_at: new Date(now - 45000).toISOString(), sync_interval_s: 120, sources: { azure: { status: 'ok' }, google: { status: 'ok' } }, truncated: true, omitted_count: 4, items: baseItems() } };
+    }
+    if (name === 'partial') {
+      return { at: now - 90000, expiresAt: null, data: { generated_at: new Date(now - 90000).toISOString(), sync_interval_s: 120, sources: { azure: { status: 'ok' }, google: { status: 'auth_expired', error_summary: 'invalid_grant' } }, truncated: false, omitted_count: 0, items: baseItems().slice(0, 4) } };
+    }
+    if (name === 'stale') {
+      var old = now - 9 * 60 * 1000;
+      return { at: old, expiresAt: null, data: { generated_at: new Date(old).toISOString(), sync_interval_s: 120, sources: { azure: { status: 'ok' }, google: { status: 'error', error_summary: 'timeout 15s' } }, truncated: false, omitted_count: 0, items: baseItems().slice(0, 4) } };
+    }
+    if (name === 'error-empty') {
+      return { at: now - 10000, expiresAt: null, data: { generated_at: new Date(now - 10000).toISOString(), sync_interval_s: 120, sources: { azure: { status: 'auth_expired' }, google: { status: 'error', error_summary: 'network down' } }, truncated: false, omitted_count: 0, items: [] } };
+    }
+    if (name === 'xss') {
+      return { at: now, expiresAt: null, data: { generated_at: new Date(now).toISOString(), sync_interval_s: 120, sources: { azure: { status: 'ok' }, google: { status: 'ok' } }, truncated: false, omitted_count: 0, items: [
+        { seq_id: 91, source: 'azure', title: '<img src=x onerror=alert(1)> Teste XSS', subtitle: '<script>window.phonebox.run("abrir-tarefa",0)<\/script>' },
+        { seq_id: 92, source: 'google', title: 'URLSemEspacoMuitoLonga_' + 'A'.repeat(80), subtitle: 'Pessoal' }
+      ] } };
+    }
+    if (name === 'timeout') {
+      simulateTimeout = true;
+      return { at: now, expiresAt: null, data: { generated_at: new Date(now).toISOString(), sync_interval_s: 120, sources: { azure: { status: 'ok' }, google: { status: 'ok' } }, truncated: false, omitted_count: 0, items: baseItems().slice(0, 3) } };
+    }
+    return undefined;
+  }
+
+  var stateControls = document.getElementById('state-controls');
+  var hostControls = document.getElementById('host-controls');
+
+  var scenarios = [
+    ['populated', 'Populada + scroll + truncada'],
+    ['loading', 'Carregando'],
+    ['empty', 'Vazio (Tudo em dia)'],
+    ['partial', 'Falha parcial (Google expirado)'],
+    ['stale', 'Obsoleto (stale)'],
+    ['error-empty', 'Erro total sem cache'],
+    ['xss', 'Título hostil (XSS)'],
+    ['timeout', 'Simular timeout otimista']
+  ];
+
+  var buttons = [];
+  scenarios.forEach(function (pair) {
+    var b = mk('button', 'ctrl-btn', pair[1]);
+    b.type = 'button';
+    b.addEventListener('click', function () {
+      buttons.forEach(function (x) { x.classList.remove('active'); });
+      b.classList.add('active');
+      Object.keys(pendingDone).forEach(function (k) { clearTimeout(pendingDone[k].timer); delete pendingDone[k]; });
+      emitPush(buildScenario(pair[0]));
+      pbNote.textContent = pair[0] === 'timeout'
+        ? 'Toque em um checkbox e aguarde 15 s para ver a reversão otimista.'
+        : 'Toque no corpo para abrir-tarefa ou em vários checkboxes seguidos para ver a fila FIFO de 350 ms.';
+    });
+    buttons.push(b);
+    stateControls.appendChild(b);
+  });
+
+  var compactBtn = mk('button', 'ctrl-btn', 'Largura compacta (<260px)');
+  compactBtn.type = 'button';
+  compactBtn.addEventListener('click', function () {
+    pbCard.classList.toggle('compact');
+    compactBtn.classList.toggle('active');
+  });
+
+  var transpBtn = mk('button', 'ctrl-btn', 'transparent: true');
+  transpBtn.type = 'button';
+  transpBtn.addEventListener('click', function () {
+    pbCard.classList.toggle('transparent');
+    transpBtn.classList.toggle('active');
+  });
+
+  hostControls.appendChild(compactBtn);
+  hostControls.appendChild(transpBtn);
+
+  // Estado inicial
+  buttons[0].click();
+})();
+</script>
+</body>
+</html>
