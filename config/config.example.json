@@ -1,0 +1,40 @@
+{
+  "phonebox": {
+    "host": "127.0.0.1",
+    "port": 8765,
+    "push_key": "minhas_tarefas"
+  },
+  "sync": {
+    "interval_s": 120,
+    "max_items": 50
+  },
+  "azure": {
+    "enabled": true,
+    "org_url": "https://sua-org.visualstudio.com",
+    "projects": [],
+    "include_work_item_types": ["Task", "Deliverable", "Bug"],
+    "exclude_states": ["Closed", "Done", "Removed"],
+    "default_complete_state": "Closed",
+    "complete_state_by_type": {},
+    "cli_path": "az"
+  },
+  "google": {
+    "enabled": true,
+    "lists": ["*"]
+  },
+  "notifications": {
+    "enabled": true,
+    "auth_cooldown_s": 21600,
+    "wake": true,
+    "sound": true,
+    "vibrate": true,
+    "seconds": 12
+  },
+  "security": {
+    "allowed_url_hosts": [
+      "dev.azure.com",
+      "*.visualstudio.com",
+      "tasks.google.com"
+    ]
+  }
+}

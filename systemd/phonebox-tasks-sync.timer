@@ -1,0 +1,12 @@
+[Unit]
+Description=Sincroniza tarefas do PhoneBox Remote Tasks a cada 2 minutos
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=2min
+Persistent=true
+AccuracySec=15s
+Unit=phonebox-tasks-sync.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=PhoneBox Remote Tasks sync (Azure DevOps + Google Tarefas)
+After=network-online.target phonebox.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart="__VENV_PYTHON__" -m phonebox_tasks.cli sync
+TimeoutStartSec=45s
+StandardOutput=journal
+StandardError=journal

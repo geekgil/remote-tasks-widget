@@ -1,0 +1,30 @@
+[
+  {
+    "id": "abrir-tarefa",
+    "label": "Abrir Tarefa",
+    "icon": "🔗",
+    "color": "#0284c7",
+    "cmd": "/home/SEU_USUARIO/Projects/remote-tasks-widget/.venv/bin/python",
+    "args": "-m phonebox_tasks.cli action open {value}",
+    "toggle": false,
+    "value": {
+      "min": 0,
+      "max": 999999,
+      "step": 1
+    }
+  },
+  {
+    "id": "concluir-tarefa",
+    "label": "Concluir Tarefa",
+    "icon": "✅",
+    "color": "#22c55e",
+    "cmd": "/home/SEU_USUARIO/Projects/remote-tasks-widget/.venv/bin/python",
+    "args": "-m phonebox_tasks.cli action done {value}",
+    "toggle": false,
+    "value": {
+      "min": 0,
+      "max": 999999,
+      "step": 1
+    }
+  }
+]

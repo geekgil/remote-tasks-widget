@@ -19,6 +19,9 @@ dev = [
     "pytest>=8.0",
 ]
 
+[project.scripts]
+phonebox-tasks = "phonebox_tasks.cli:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
