@@ -28,6 +28,7 @@ companions:
 after:
   - epic-coletor-estado
 refined: true
+status: done
 risk: high
 ---
 

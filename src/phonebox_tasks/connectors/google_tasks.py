@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import socket
 from typing import Any, Callable
@@ -73,35 +74,62 @@ class GoogleTasksConnector:
             raise ConnectorAuthError("Token de acesso Google vazio")
         return str(creds.token)
 
-    def _api_get(self, path_and_query: str, access_token: str) -> dict[str, Any]:
+    def _api_request(
+        self,
+        method: str,
+        path_and_query: str,
+        access_token: str,
+        *,
+        body: bytes | None = None,
+    ) -> bytes:
         url = f"{TASKS_API_BASE}{path_and_query}"
+        headers = {
+            "Authorization": f"Bearer {access_token}",
+            "Accept": "application/json",
+        }
+        if body is not None:
+            headers["Content-Type"] = "application/json; charset=utf-8"
         req = urllib.request.Request(
             url,
-            headers={
-                "Authorization": f"Bearer {access_token}",
-                "Accept": "application/json",
-            },
-            method="GET",
+            data=body,
+            headers=headers,
+            method=method,
         )
         try:
             with self._opener(req, timeout=HTTP_TIMEOUT_S) as resp:
-                raw_bytes = resp.read()
+                return resp.read()
         except urllib.error.HTTPError as exc:
-            body = ""
+            err_body = ""
             try:
-                body = exc.read().decode("utf-8", errors="replace")
+                err_body = exc.read().decode("utf-8", errors="replace")
             except Exception:
                 pass
-            if exc.code == 401 or (exc.code == 403 and "invalid_grant" in body.lower()):
-                raise ConnectorAuthError(f"Google Tasks HTTP {exc.code}: {body or exc.reason}") from exc
-            raise ConnectorError("http_error", f"Google Tasks HTTP {exc.code}: {body or exc.reason}") from exc
+            if exc.code == 401 or "invalid_grant" in err_body.lower():
+                raise ConnectorAuthError(
+                    f"Google Tasks HTTP {exc.code}: {err_body or exc.reason}"
+                ) from exc
+            raise ConnectorError(
+                "http_error", f"Google Tasks HTTP {exc.code}: {err_body or exc.reason}"
+            ) from exc
         except (TimeoutError, socket.timeout) as exc:
-            raise ConnectorError("timeout", f"Timeout ({HTTP_TIMEOUT_S}s) em Google Tasks API") from exc
+            raise ConnectorError(
+                "timeout", f"Timeout ({HTTP_TIMEOUT_S}s) em Google Tasks API"
+            ) from exc
         except urllib.error.URLError as exc:
             if isinstance(exc.reason, (TimeoutError, socket.timeout)):
-                raise ConnectorError("timeout", f"Timeout ({HTTP_TIMEOUT_S}s) em Google Tasks API") from exc
-            raise ConnectorError("http_error", f"Erro de rede Google Tasks: {exc.reason}") from exc
+                raise ConnectorError(
+                    "timeout", f"Timeout ({HTTP_TIMEOUT_S}s) em Google Tasks API"
+                ) from exc
+            raise ConnectorError(
+                "http_error", f"Erro de rede Google Tasks: {exc.reason}"
+            ) from exc
+        except (http.client.HTTPException, OSError) as exc:
+            raise ConnectorError(
+                "http_error", f"Erro de rede Google Tasks: {exc}"
+            ) from exc
 
+    def _api_get(self, path_and_query: str, access_token: str) -> dict[str, Any]:
+        raw_bytes = self._api_request("GET", path_and_query, access_token)
         try:
             parsed = json.loads(raw_bytes.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -196,5 +224,28 @@ class GoogleTasksConnector:
             tasks.extend(self._fetch_list_tasks(lst["id"], lst["title"], access_token))
         return tasks
 
+    def _api_patch(self, path: str, body: dict[str, Any], access_token: str) -> None:
+        data = json.dumps(body, separators=(",", ":")).encode("utf-8")
+        self._api_request("PATCH", path, access_token, body=data)
+
     def complete(self, task: StoredTask) -> None:
-        raise NotImplementedError("GoogleTasksConnector.complete() será implementado na Story 3.2")
+        tasklist_id = (task.tasklist_id or "").strip()
+        if not tasklist_id:
+            raise ConnectorError(
+                "invalid_payload",
+                "tasklist_id ausente para concluir tarefa no Google Tasks",
+            )
+        real_id = (task.real_id or "").strip()
+        if not real_id:
+            raise ConnectorError(
+                "invalid_payload",
+                "real_id ausente para concluir tarefa no Google Tasks",
+            )
+        access_token = self._load_valid_token()
+        encoded_list = urllib.parse.quote(tasklist_id, safe="")
+        encoded_task = urllib.parse.quote(real_id, safe="")
+        self._api_patch(
+            f"/lists/{encoded_list}/tasks/{encoded_task}",
+            {"status": "completed"},
+            access_token,
+        )

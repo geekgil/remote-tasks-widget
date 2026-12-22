@@ -17,8 +17,10 @@ from phonebox_tasks.connectors.base import (
 )
 
 QUERY_TIMEOUT_S = 20
+UPDATE_TIMEOUT_S = 15
 _AUTH_MARKERS = ("az login", "aadsts", "tf400813", "unauthorized")
 _HTTP_401_RE = re.compile(r"\b401\b")
+_WORK_ITEM_ID_RE = re.compile(r"\A[0-9]+\Z")
 
 
 def _wiql_quote(value: str) -> str:
@@ -175,5 +177,60 @@ class AzureConnector:
             )
         return tasks
 
+    def _resolve_complete_state(self, work_item_type: str | None) -> str:
+        if work_item_type:
+            mapped = self._config.complete_state_by_type.get(work_item_type)
+            if mapped:
+                return mapped
+        return self._config.default_complete_state
+
     def complete(self, task: StoredTask) -> None:
-        raise NotImplementedError("AzureConnector.complete() será implementado na Story 3.2")
+        real_id = str(task.real_id).strip()
+        if not _WORK_ITEM_ID_RE.fullmatch(real_id):
+            raise ConnectorError(
+                "invalid_payload",
+                f"ID de work item Azure inválido: {task.real_id!r}",
+            )
+
+        target_state = self._resolve_complete_state(task.work_item_type)
+        cmd = [
+            self._config.cli_path,
+            "boards",
+            "work-item",
+            "update",
+            "--detect",
+            "false",
+            "--id",
+            real_id,
+            "--state",
+            target_state,
+            "--output",
+            "json",
+        ]
+        if self._config.org_url:
+            cmd.extend(["--org", self._config.org_url])
+
+        try:
+            res = self._runner(
+                cmd,
+                shell=False,
+                capture_output=True,
+                text=True,
+                timeout=UPDATE_TIMEOUT_S,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise ConnectorError(
+                "timeout",
+                f"Timeout ({UPDATE_TIMEOUT_S}s) em az boards work-item update",
+            ) from exc
+        except OSError as exc:
+            raise ConnectorError(
+                "cli_error",
+                f"Falha ao executar {self._config.cli_path}: {exc}",
+            ) from exc
+
+        if res.returncode != 0:
+            err_text = (res.stderr or res.stdout or f"exit {res.returncode}").strip()
+            if _is_auth_error(err_text):
+                raise ConnectorAuthError(f"Sessão Azure expirada: {err_text}")
+            raise ConnectorError("cli_error", f"Erro az boards work-item update: {err_text}")

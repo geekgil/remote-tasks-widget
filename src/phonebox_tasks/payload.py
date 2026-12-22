@@ -193,7 +193,7 @@ def send_notification(
 
     body = _serialize_compact(
         {
-            "title": title,
+            "title": sanitize_summary(title),
             "text": sanitize_summary(text),
             "level": level,
             "sound": notifications.sound,

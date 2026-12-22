@@ -1,0 +1,756 @@
+<style>
+  * { box-sizing: border-box; }
+  .rt-root {
+    --rt-bg-ref: #06080b;
+    --rt-text: #eef2f6;
+    --rt-text-sec: #a3aec0;
+    --rt-text-muted: #748094;
+    --rt-ok: #22c55e;
+    --rt-warn: #f59e0b;
+    --rt-err: #ef4444;
+    --rt-az: #60a5fa;
+    --rt-gt: #2dd4bf;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: 10px;
+    gap: 8px;
+    background: transparent;
+    color: var(--rt-text);
+    overflow: hidden;
+    font-family: Roboto, "Segoe UI", system-ui, sans-serif;
+    container-type: inline-size;
+  }
+  .rt-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 28px;
+    padding: 0 2px 6px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    flex-shrink: 0;
+  }
+  .rt-head-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .rt-title {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: 0.02em;
+    color: var(--rt-text-sec);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rt-count {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--rt-text);
+    font-variant-numeric: tabular-nums;
+    background: rgba(255, 255, 255, 0.08);
+    padding: 1px 7px;
+    border-radius: 9999px;
+    flex-shrink: 0;
+  }
+  .rt-dots {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .rt-src-dot {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--rt-text-muted);
+  }
+  .rt-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    background: var(--rt-ok);
+    flex-shrink: 0;
+  }
+  .rt-dot.warn { background: var(--rt-warn); }
+  .rt-dot.error { background: var(--rt-err); }
+  .rt-dot.off { background: #5b6472; }
+  .rt-age {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--rt-text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .rt-age.stale { color: var(--rt-warn); }
+
+  .rt-banners {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .rt-banner {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.3;
+    border: 1px solid transparent;
+    overflow-wrap: anywhere;
+  }
+  .rt-banner.warn {
+    background: rgba(245, 158, 11, 0.12);
+    border-color: rgba(245, 158, 11, 0.45);
+    color: #fbbf24;
+  }
+  .rt-banner.error {
+    background: rgba(239, 68, 68, 0.13);
+    border-color: rgba(239, 68, 68, 0.45);
+    color: #fca5a5;
+  }
+  .rt-banner.dismissible {
+    cursor: pointer;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.3;
+    text-align: left;
+    width: 100%;
+  }
+  .rt-banner.dismissible:focus-visible { outline: 2px solid var(--rt-az); outline-offset: -2px; }
+
+  .rt-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+    /* Caso habilite swipe: true no PhoneBox, altere para: touch-action: pan-x pan-y; */
+    touch-action: pan-y;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-right: 2px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  }
+  .rt-sec-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    height: 25px;
+    min-height: 25px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--rt-text-sec);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .rt-sec-head:active { background: rgba(255, 255, 255, 0.08); }
+  .rt-sec-head:focus-visible { outline: 2px solid var(--rt-az); outline-offset: -2px; }
+  .rt-sec-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rt-sec-count {
+    font-variant-numeric: tabular-nums;
+    color: var(--rt-text-muted);
+    flex-shrink: 0;
+  }
+
+  .rt-row {
+    display: flex;
+    align-items: stretch;
+    min-height: 52px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+    transition: opacity 150ms ease, background 120ms ease;
+    flex-shrink: 0;
+  }
+  .rt-row.completing { opacity: 0.55; }
+  .rt-check {
+    flex: 0 0 44px;
+    min-width: 44px;
+    min-height: 44px;
+    border: 0;
+    background: transparent;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    padding: 0;
+    border-right: 1px solid rgba(255, 255, 255, 0.05);
+  }
+  .rt-check:active { background: rgba(255, 255, 255, 0.08); }
+  .rt-check:focus-visible,
+  .rt-body:focus-visible { outline: 2px solid var(--rt-az); outline-offset: -2px; }
+  .rt-check:disabled { cursor: default; }
+  .rt-box {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    border: 1.5px solid #394455;
+    display: grid;
+    place-items: center;
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--rt-bg-ref);
+    transition: background 120ms ease, border-color 120ms ease;
+  }
+  .rt-row.completing .rt-box {
+    background: var(--rt-ok);
+    border-color: var(--rt-ok);
+  }
+  .rt-body {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    cursor: pointer;
+    font: inherit;
+  }
+  .rt-body:active { background: rgba(255, 255, 255, 0.08); }
+  .rt-body:disabled { cursor: default; }
+  .rt-item-title {
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.28;
+    color: var(--rt-text);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  .rt-row.completing .rt-item-title {
+    text-decoration: line-through;
+    color: var(--rt-text-sec);
+  }
+  .rt-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .rt-badge {
+    flex-shrink: 0;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    padding: 1px 6px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    line-height: 1.3;
+  }
+  .rt-badge.azure {
+    background: rgba(96, 165, 250, 0.14);
+    border-color: rgba(96, 165, 250, 0.4);
+    color: var(--rt-az);
+  }
+  .rt-badge.google {
+    background: rgba(45, 212, 191, 0.13);
+    border-color: rgba(45, 212, 191, 0.4);
+    color: var(--rt-gt);
+  }
+  .rt-badge-long { display: inline; }
+  .rt-badge-short { display: none; }
+  @container (max-width: 299px) {
+    .rt-badge-long { display: none; }
+    .rt-badge-short { display: inline; }
+  }
+  .rt-sub {
+    font-size: 12px;
+    color: var(--rt-text-sec);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .rt-empty {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 6px;
+    padding: 12px;
+  }
+  .rt-empty-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 9999px;
+    display: grid;
+    place-items: center;
+    font-size: 18px;
+    font-weight: 700;
+    border: 1.5px solid rgba(34, 197, 94, 0.5);
+    background: rgba(34, 197, 94, 0.14);
+    color: var(--rt-ok);
+  }
+  .rt-empty-icon.err {
+    border-color: rgba(239, 68, 68, 0.5);
+    background: rgba(239, 68, 68, 0.14);
+    color: var(--rt-err);
+  }
+  .rt-empty-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--rt-text);
+  }
+  .rt-empty-sub {
+    font-size: 12px;
+    color: var(--rt-text-sec);
+    max-width: 28ch;
+  }
+  .rt-skel {
+    height: 52px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    flex-shrink: 0;
+  }
+  .rt-footer {
+    text-align: center;
+    font-size: 11px;
+    color: var(--rt-text-muted);
+    padding: 4px 0 2px;
+    flex-shrink: 0;
+  }
+
+  /* Modo compacto para telas paisagem menores (~360 dp de altura) */
+  @media (max-height: 360px) {
+    .rt-root { padding: 6px 8px; gap: 6px; }
+    .rt-header { min-height: 24px; padding-bottom: 4px; }
+    .rt-list { gap: 4px; }
+    .rt-row { min-height: 46px; }
+    .rt-body { padding: 6px 8px; gap: 2px; }
+    .rt-skel { height: 46px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rt-row, .rt-box { transition: none; }
+  }
+</style>
+
+<div class="rt-root" id="rt-root"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  // O widget Custom HTML (type: "html") não possui opção "Push key" na UI do PhoneBox.
+  var PUSH_KEY = 'minhas_tarefas';
+  var WIDGET_CONFIG = {
+    source: 'google', // 'all' | 'azure' | 'google'
+    groupBy: 'list',  // 'auto' | 'list' | 'type' | 'none'
+    title: 'auto'     // 'auto' ou string personalizada
+  };
+
+  var SHORTCUT_OPEN = 'abrir-tarefa';
+  var SHORTCUT_DONE = 'concluir-tarefa';
+  var QUEUE_GAP_MS = 350;
+  var OPEN_COOLDOWN_MS = 600;
+  var OPTIMISTIC_TIMEOUT_MS = 15000;
+  var AGE_REFRESH_MS = 30000;
+  var MAX_SEQ_ID = 999999;
+
+  var root = document.getElementById('rt-root');
+  if (!root) return;
+
+  var lastPushMap = null;
+  var pendingDone = Object.create(null);    // seq_id -> { timer }
+  var lastOpenAt = Object.create(null);     // seq_id -> timestamp ms
+  var collapsedGroups = Object.create(null); // groupKey -> boolean
+  var transientBanner = '';
+  var queues = Object.create(null);         // shortcutId -> { list: [], timer: null }
+
+  function isValidSeqId(seqId) {
+    return typeof seqId === 'number' && Number.isInteger(seqId) && seqId >= 0 && seqId <= MAX_SEQ_ID;
+  }
+
+  function enqueueRun(id, seqId) {
+    if (id !== SHORTCUT_OPEN && id !== SHORTCUT_DONE) return false;
+    if (!isValidSeqId(seqId)) return false;
+    var q = queues[id] || (queues[id] = { list: [], timer: null });
+    q.list.push(seqId);
+    if (!q.timer) pumpQueue(id);
+    return true;
+  }
+
+  function pumpQueue(id) {
+    var q = queues[id];
+    if (!q || q.list.length === 0) {
+      if (q) q.timer = null;
+      return;
+    }
+    var next = q.list.shift();
+    if (window.phonebox && typeof window.phonebox.run === 'function') {
+      window.phonebox.run(id, next);
+    }
+    q.timer = setTimeout(function () { pumpQueue(id); }, QUEUE_GAP_MS);
+  }
+
+  function getRefAt(entry, payload) {
+    var entryAt = (entry && typeof entry.at === 'number' && isFinite(entry.at)) ? entry.at : Infinity;
+    var genMs = Infinity;
+    if (payload) {
+      if (typeof payload.generated_at_ms === 'number' && isFinite(payload.generated_at_ms)) {
+        genMs = payload.generated_at_ms;
+      } else if (payload.generated_at) {
+        var parsed = Date.parse(payload.generated_at);
+        if (isFinite(parsed)) genMs = parsed;
+      }
+    }
+    var refAt = Math.min(entryAt, genMs);
+    return isFinite(refAt) ? refAt : NaN;
+  }
+
+  function formatAge(refMs) {
+    if (!isFinite(refMs)) return '—';
+    var diffSec = Math.max(0, Math.floor((Date.now() - refMs) / 1000));
+    if (diffSec < 60) return 'agora';
+    var mins = Math.floor(diffSec / 60);
+    if (mins < 60) return 'há ' + mins + ' min';
+    return 'há ' + Math.floor(mins / 60) + ' h';
+  }
+
+  function isStale(entry, payload) {
+    var now = Date.now();
+    if (entry && typeof entry.expiresAt === 'number' && isFinite(entry.expiresAt) && entry.expiresAt <= now) {
+      return true;
+    }
+    var refAt = getRefAt(entry, payload);
+    var intervalS = Math.max(60, Number(payload && payload.sync_interval_s) || 120);
+    var maxAgeMs = intervalS * 3 * 1000;
+    return isFinite(refAt) && (now - refAt > maxAgeMs);
+  }
+
+  function clear(el) {
+    while (el.firstChild) el.removeChild(el.firstChild);
+  }
+
+  function mk(tag, cls, text) {
+    var el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text !== undefined && text !== null) el.textContent = String(text);
+    return el;
+  }
+
+  function truncate(s, max) {
+    var str = String(s || '');
+    return str.length > max ? str.slice(0, max - 1) + '…' : str;
+  }
+
+  function activeSources() {
+    if (WIDGET_CONFIG.source === 'azure') return [['azure', 'AZ', 'Azure']];
+    if (WIDGET_CONFIG.source === 'google') return [['google', 'GT', 'Google']];
+    return [['azure', 'AZ', 'Azure'], ['google', 'GT', 'Google']];
+  }
+
+  function resolveTitle() {
+    if (WIDGET_CONFIG.title && WIDGET_CONFIG.title !== 'auto') return String(WIDGET_CONFIG.title);
+    if (WIDGET_CONFIG.source === 'azure') return 'Azure DevOps';
+    if (WIDGET_CONFIG.source === 'google') return 'Google Tarefas';
+    return 'Tarefas';
+  }
+
+  function resolveGroupMode() {
+    if (WIDGET_CONFIG.groupBy && WIDGET_CONFIG.groupBy !== 'auto') return WIDGET_CONFIG.groupBy;
+    return WIDGET_CONFIG.source === 'google' ? 'list' : 'none';
+  }
+
+  function getGroupLabel(item, mode) {
+    if (mode === 'list') {
+      return String(item.list_title || item.group || (item.source === 'azure' ? 'Azure DevOps' : 'Sem lista'));
+    }
+    if (mode === 'type') {
+      return String(item.group || (item.source === 'azure' ? 'Azure DevOps' : 'Google Tarefas'));
+    }
+    return '';
+  }
+
+  function renderTaskRow(item) {
+    var seqId = item && item.seq_id;
+    var isPending = isValidSeqId(seqId) && !!pendingDone[seqId];
+    var titleText = String((item && item.title) || 'Sem título');
+    var row = mk('div', 'rt-row' + (isPending ? ' completing' : ''));
+
+    var checkBtn = mk('button', 'rt-check');
+    checkBtn.type = 'button';
+    checkBtn.disabled = isPending;
+    checkBtn.setAttribute('aria-pressed', isPending ? 'true' : 'false');
+    checkBtn.setAttribute('aria-label', (isPending ? 'Concluindo: ' : 'Concluir: ') + titleText);
+    checkBtn.appendChild(mk('span', 'rt-box', isPending ? '✓' : ''));
+    checkBtn.addEventListener('click', function (ev) {
+      if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+      if (!isValidSeqId(seqId)) return;
+      if (pendingDone[seqId]) return;
+      transientBanner = '';
+      pendingDone[seqId] = {
+        timer: setTimeout(function () {
+          delete pendingDone[seqId];
+          transientBanner = 'Sem confirmação para concluir — tente novamente.';
+          renderWidget(lastPushMap);
+        }, OPTIMISTIC_TIMEOUT_MS)
+      };
+      enqueueRun(SHORTCUT_DONE, seqId);
+      renderWidget(lastPushMap);
+    });
+
+    var bodyBtn = mk('button', 'rt-body');
+    bodyBtn.type = 'button';
+    bodyBtn.disabled = isPending;
+    bodyBtn.setAttribute('aria-label', 'Abrir no PC: ' + titleText);
+    bodyBtn.appendChild(mk('div', 'rt-item-title', titleText));
+
+    var meta = mk('div', 'rt-meta');
+    var isAzure = item && item.source === 'azure';
+    if (WIDGET_CONFIG.source === 'all') {
+      var badge = mk('span', 'rt-badge ' + (isAzure ? 'azure' : 'google'));
+      badge.appendChild(mk('span', 'rt-badge-long', isAzure ? 'Azure' : 'Google'));
+      badge.appendChild(mk('span', 'rt-badge-short', isAzure ? 'AZ' : 'GT'));
+      meta.appendChild(badge);
+    }
+    var subText = (item && (item.subtitle || item.list_title)) || (isAzure ? 'Trabalho' : 'Pessoal');
+    meta.appendChild(mk('span', 'rt-sub', subText));
+    bodyBtn.appendChild(meta);
+
+    bodyBtn.addEventListener('click', function () {
+      if (!isValidSeqId(seqId)) return;
+      if (pendingDone[seqId]) return;
+      var now = Date.now();
+      if (lastOpenAt[seqId] !== undefined && (now - lastOpenAt[seqId]) < OPEN_COOLDOWN_MS) return;
+      lastOpenAt[seqId] = now;
+      enqueueRun(SHORTCUT_OPEN, seqId);
+    });
+
+    row.appendChild(checkBtn);
+    row.appendChild(bodyBtn);
+    return row;
+  }
+
+  function renderWidget(pushMap) {
+    lastPushMap = (pushMap && typeof pushMap === 'object') ? pushMap : {};
+    var prevList = typeof root.querySelector === 'function' ? root.querySelector('.rt-list') : null;
+    var prevScroll = prevList ? prevList.scrollTop : 0;
+    clear(root);
+
+    var entry = lastPushMap[PUSH_KEY];
+    var payload = (entry && typeof entry === 'object' && entry.data && typeof entry.data === 'object')
+      ? entry.data
+      : null;
+    var srcs = activeSources();
+
+    // Cabeçalho fixo
+    var header = mk('div', 'rt-header');
+    var hLeft = mk('div', 'rt-head-left');
+    hLeft.appendChild(mk('span', 'rt-title', resolveTitle()));
+
+    var allItems = (payload && Array.isArray(payload.items)) ? payload.items : [];
+    var items = WIDGET_CONFIG.source === 'all'
+      ? allItems
+      : allItems.filter(function (it) { return it && it.source === WIDGET_CONFIG.source; });
+    var sources = (payload && payload.sources && typeof payload.sources === 'object') ? payload.sources : {};
+    var stale = (entry && payload) ? isStale(entry, payload) : false;
+
+    hLeft.appendChild(mk('span', 'rt-count', (entry && payload) ? String(items.length) : '—'));
+
+    if (entry && payload) {
+      var dots = mk('div', 'rt-dots');
+      srcs.forEach(function (pair) {
+        var s = sources[pair[0]];
+        var wrap = mk('span', 'rt-src-dot');
+        var dot = mk('span', 'rt-dot');
+        if (!s || s.status === 'disabled') dot.classList.add('off');
+        else if (s.status === 'auth_expired' || s.status === 'error') dot.classList.add('error');
+        else if (s.status === 'stale' || stale) dot.classList.add('warn');
+        wrap.appendChild(dot);
+        wrap.appendChild(mk('span', '', pair[1]));
+        dots.appendChild(wrap);
+      });
+      hLeft.appendChild(dots);
+    }
+
+    var refAt = (entry && payload) ? getRefAt(entry, payload) : NaN;
+    var ageText = !(entry && payload) ? '—' : formatAge(refAt) + (stale ? ' · antigo' : '');
+    var ageEl = mk('span', 'rt-age' + (stale ? ' stale' : ''), ageText);
+
+    header.appendChild(hLeft);
+    header.appendChild(ageEl);
+    root.appendChild(header);
+
+    // Estado 1: Carregando inicial
+    if (!entry || !payload) {
+      var skelWrap = mk('div', 'rt-list');
+      skelWrap.appendChild(mk('div', 'rt-skel'));
+      skelWrap.appendChild(mk('div', 'rt-skel'));
+      skelWrap.appendChild(mk('div', 'rt-skel'));
+      root.appendChild(skelWrap);
+      root.appendChild(mk('div', 'rt-footer', 'Aguardando primeira sincronização…'));
+      return;
+    }
+
+    // Limpa travas otimistas de itens já removidos pelo push
+    var presentIds = Object.create(null);
+    allItems.forEach(function (it) {
+      if (it && isValidSeqId(it.seq_id)) presentIds[it.seq_id] = true;
+    });
+    Object.keys(pendingDone).forEach(function (k) {
+      if (!presentIds[k]) {
+        clearTimeout(pendingDone[k].timer);
+        delete pendingDone[k];
+      }
+    });
+
+    // Banners (filtrados apenas para as fontes ativas desta instância)
+    var banners = mk('div', 'rt-banners');
+    banners.setAttribute('role', 'status');
+    if (transientBanner) {
+      var tb = mk('button', 'rt-banner warn dismissible', transientBanner);
+      tb.type = 'button';
+      tb.addEventListener('click', function () {
+        transientBanner = '';
+        renderWidget(lastPushMap);
+      });
+      banners.appendChild(tb);
+    }
+    if (stale) {
+      banners.appendChild(mk('div', 'rt-banner warn', 'Dados podem estar desatualizados.'));
+    }
+
+    var enabledSources = 0;
+    var errSources = 0;
+    srcs.forEach(function (pair) {
+      var s = sources[pair[0]];
+      if (!s || s.status === 'disabled') return;
+      enabledSources++;
+      if (s.status === 'auth_expired') {
+        errSources++;
+        var msg = pair[0] === 'azure'
+          ? 'Azure: login expirado. Rode az login no PC.'
+          : 'Google: token expirado. Renove o OAuth no PC.';
+        banners.appendChild(mk('div', 'rt-banner error', msg));
+      } else if (s.status === 'error') {
+        errSources++;
+        var detail = truncate(s.error_summary || 'erro inesperado', 90);
+        banners.appendChild(mk('div', 'rt-banner error', pair[2] + ': falha ao sincronizar (' + detail + ').'));
+      }
+    });
+    if (banners.children.length > 0) root.appendChild(banners);
+
+    // Estados vazios (erro total vs tudo em dia)
+    if (items.length === 0) {
+      var empty = mk('div', 'rt-empty');
+      if (enabledSources > 0 && errSources >= enabledSources) {
+        empty.appendChild(mk('div', 'rt-empty-icon err', '!'));
+        empty.appendChild(mk('div', 'rt-empty-title', 'Sem conexão com as fontes'));
+        empty.appendChild(mk('div', 'rt-empty-sub', 'Verifique o sync e os logs no PC.'));
+      } else {
+        empty.appendChild(mk('div', 'rt-empty-icon', '✓'));
+        empty.appendChild(mk('div', 'rt-empty-title', 'Tudo em dia'));
+        empty.appendChild(mk('div', 'rt-empty-sub', 'Nenhuma tarefa pendente nas fontes ativas.'));
+      }
+      root.appendChild(empty);
+      return;
+    }
+
+    // Lista rolável com agrupamento colapsável opcional
+    var list = mk('div', 'rt-list');
+    var groupMode = resolveGroupMode();
+    if (groupMode === 'none') {
+      items.forEach(function (item) { list.appendChild(renderTaskRow(item)); });
+    } else {
+      var order = [];
+      var grouped = Object.create(null);
+      items.forEach(function (item) {
+        var label = getGroupLabel(item, groupMode);
+        if (!grouped[label]) {
+          grouped[label] = [];
+          order.push(label);
+        }
+        grouped[label].push(item);
+      });
+      order.forEach(function (label) {
+        var groupItems = grouped[label];
+        var key = groupMode + ':' + label;
+        var isCollapsed = !!collapsedGroups[key];
+
+        var secBtn = mk('button', 'rt-sec-head');
+        secBtn.type = 'button';
+        secBtn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+        secBtn.appendChild(mk('span', 'rt-sec-label', (isCollapsed ? '▸ ' : '▾ ') + label));
+        secBtn.appendChild(mk('span', 'rt-sec-count', '(' + groupItems.length + ')'));
+        secBtn.addEventListener('click', function () {
+          collapsedGroups[key] = !collapsedGroups[key];
+          renderWidget(lastPushMap);
+        });
+        list.appendChild(secBtn);
+
+        if (!isCollapsed) {
+          groupItems.forEach(function (item) { list.appendChild(renderTaskRow(item)); });
+        }
+      });
+    }
+    root.appendChild(list);
+    if (prevScroll > 0) list.scrollTop = prevScroll;
+
+    // Rodapé de truncamento (por fonte em variantes filtradas)
+    var omitted = WIDGET_CONFIG.source === 'all'
+      ? (payload.truncated === true ? (Number(payload.omitted_count) || 0) : 0)
+      : Math.max(0, (Number(sources[WIDGET_CONFIG.source] && sources[WIDGET_CONFIG.source].count) || 0) - items.length);
+    if (omitted > 0) {
+      root.appendChild(mk('div', 'rt-footer', '+' + omitted + (omitted === 1 ? ' tarefa omitida' : ' tarefas omitidas')));
+    }
+  }
+
+  var pb = window.phonebox;
+  var didInitPush = false;
+  function handlePush(pushMap) {
+    didInitPush = true;
+    renderWidget(pushMap);
+  }
+  if (pb && typeof pb.on === 'function') {
+    pb.on('push', handlePush);
+  }
+  if (!didInitPush) {
+    renderWidget(pb && pb.data && pb.data.push ? pb.data.push : null);
+  }
+
+  setInterval(function () {
+    if (lastPushMap && lastPushMap[PUSH_KEY]) renderWidget(lastPushMap);
+  }, AGE_REFRESH_MS);
+})();
+</script>

@@ -24,6 +24,7 @@ companions:
   - "_bmad-output/arch-remote-tasks-widget/arch-remote-tasks-widget.md"
 after: []
 refined: true
+status: done
 risk: high
 ---
 
