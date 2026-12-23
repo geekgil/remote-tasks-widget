@@ -36,5 +36,6 @@
       "*.visualstudio.com",
       "tasks.google.com"
     ]
-  }
+  },
+  "category_order": {}
 }

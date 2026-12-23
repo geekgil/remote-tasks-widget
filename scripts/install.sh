@@ -42,9 +42,10 @@ if command -v systemctl >/dev/null 2>&1; then
 fi
 
 echo "==> Caminho do Python para os shortcuts do PhoneBox:"
-echo "    cmd : $VENV_PYTHON"
-echo "    open: -m phonebox_tasks.cli action open {value}"
-echo "    done: -m phonebox_tasks.cli action done {value}"
+echo "    cmd    : $VENV_PYTHON"
+echo "    open   : -m phonebox_tasks.cli action open {value}"
+echo "    done   : -m phonebox_tasks.cli action done {value}"
+echo "    reorder: -m phonebox_tasks.cli action reorder {value}"
 
 echo "==> Executando doctor..."
 "$VENV_PYTHON" -m phonebox_tasks.cli doctor || true

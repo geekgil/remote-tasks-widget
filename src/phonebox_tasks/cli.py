@@ -24,6 +24,7 @@ from phonebox_tasks.state import write_text_atomic
 from phonebox_tasks.sync import run_sync
 
 REQUIRED_SHORTCUT_IDS = ("abrir-tarefa", "concluir-tarefa")
+OPTIONAL_SHORTCUT_IDS = ("reordenar-categoria",)
 DOCTOR_HTTP_TIMEOUT_S = 3
 
 
@@ -91,6 +92,19 @@ def _check_phonebox_reachable(
         )
 
 
+def _is_valid_value_shortcut(sc: dict[str, Any]) -> bool:
+    cmd = str(sc.get("cmd") or "").strip()
+    args_str = str(sc.get("args") or "")
+    val = sc.get("value")
+    return not (
+        not cmd
+        or " " in cmd
+        or sc.get("toggle") is True
+        or "{value}" not in args_str.split()
+        or not isinstance(val, dict)
+    )
+
+
 def _check_phonebox_shortcuts(pb_config_path: Path) -> CheckResult:
     if not pb_config_path.is_file():
         return CheckResult(
@@ -120,27 +134,35 @@ def _check_phonebox_shortcuts(pb_config_path: Path) -> CheckResult:
             f"Shortcuts ausentes no PhoneBox: {', '.join(missing)}",
         )
 
-    bad: list[str] = []
-    for sid in REQUIRED_SHORTCUT_IDS:
-        sc = by_id[sid]
-        cmd = str(sc.get("cmd") or "").strip()
-        args_str = str(sc.get("args") or "")
-        val = sc.get("value")
-        if (
-            not cmd
-            or " " in cmd
-            or sc.get("toggle") is True
-            or "{value}" not in args_str.split()
-            or not isinstance(val, dict)
-        ):
-            bad.append(sid)
+    bad = [sid for sid in REQUIRED_SHORTCUT_IDS if not _is_valid_value_shortcut(by_id[sid])]
     if bad:
         return CheckResult(
             "phonebox_shortcuts",
             "FAIL",
             f"Shortcuts mal configurados (separe cmd/args e defina value): {', '.join(bad)}",
         )
-    return CheckResult("phonebox_shortcuts", "OK", "abrir-tarefa e concluir-tarefa configurados")
+
+    opt_missing = [sid for sid in OPTIONAL_SHORTCUT_IDS if sid not in by_id]
+    if opt_missing:
+        return CheckResult(
+            "phonebox_shortcuts",
+            "WARN",
+            f"abrir-tarefa e concluir-tarefa OK; shortcut opcional ausente: {', '.join(opt_missing)}",
+        )
+
+    opt_bad = [sid for sid in OPTIONAL_SHORTCUT_IDS if not _is_valid_value_shortcut(by_id[sid])]
+    if opt_bad:
+        return CheckResult(
+            "phonebox_shortcuts",
+            "WARN",
+            f"abrir-tarefa e concluir-tarefa OK; shortcut opcional mal configurado: {', '.join(opt_bad)}",
+        )
+
+    return CheckResult(
+        "phonebox_shortcuts",
+        "OK",
+        "abrir-tarefa, concluir-tarefa e reordenar-categoria configurados",
+    )
 
 
 def run_doctor(
@@ -257,9 +279,9 @@ def _build_parser() -> argparse.ArgumentParser:
     p_sync = sub.add_parser("sync", help="Coleta tarefas e envia push ao PhoneBox")
     p_sync.add_argument("--dry-run", action="store_true", help="Simula sync sem salvar ou enviar HTTP")
 
-    p_act = sub.add_parser("action", help="Executa ação open ou done para um seq_id")
-    p_act.add_argument("verb", choices=["open", "done"], help="Ação a executar")
-    p_act.add_argument("seq_id", help="Identificador numérico seq_id (0..999999)")
+    p_act = sub.add_parser("action", help="Executa ação open, done ou reorder")
+    p_act.add_argument("verb", choices=["open", "done", "reorder"], help="Ação a executar")
+    p_act.add_argument("seq_id", help="Identificador numérico seq_id (0..999999) ou código reorder")
 
     p_auth = sub.add_parser("auth", help="Autenticação interativa de conectores")
     auth_sub = p_auth.add_subparsers(dest="provider", required=True)

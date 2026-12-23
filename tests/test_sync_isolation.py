@@ -239,3 +239,51 @@ def test_dry_run_does_not_mutate_state_or_call_http(safe_dir: Path) -> None:
     assert res["push_ok"] is False
     assert len(res["payload"]["items"]) == 1
     assert not (cfg.state_dir / "state.json").exists()
+
+
+def test_run_sync_reloads_category_order_written_during_connector_fetch(safe_dir: Path) -> None:
+    from phonebox_tasks.config import load_config, save_category_order
+
+    cfg_file = safe_dir / "config.json"
+    cfg_file.write_text(
+        json.dumps(
+            {
+                "state_dir": str(safe_dir / "state"),
+                "category_order": {"google": ["Estudos", "Casa"]},
+            }
+        ),
+        encoding="utf-8",
+    )
+    os.chmod(cfg_file, 0o600)
+    cfg = load_config(cfg_file)
+
+    class _MutatingConnector(_FakeConnector):
+        def fetch(self) -> list[FetchedTask]:
+            # Simula `action reorder` gravando nova ordem enquanto o conector está em I/O
+            save_category_order(cfg_file, "google", ["Casa", "Estudos"])
+            return super().fetch()
+
+    pushed: list[dict] = []
+
+    def fake_opener(req, timeout=None):
+        if "/api/push/" in req.full_url:
+            pushed.append(json.loads(req.data.decode("utf-8")))
+        return _FakeOkResp()
+
+    res = run_sync(
+        cfg,
+        azure_connector=_FakeConnector(tasks=[]),
+        google_connector=_MutatingConnector(
+            tasks=[
+                FetchedTask("google", "L1", "g1", "T1", "Estudos", "https://tasks.google.com/", "Estudos", "Estudos", "L1"),
+                FetchedTask("google", "L2", "g2", "T2", "Casa", "https://tasks.google.com/", "Casa", "Casa", "L2"),
+            ]
+        ),
+        opener=fake_opener,
+        now_fn=lambda: 6000.0,
+    )
+
+    assert res["push_ok"] is True
+    assert res["payload"]["category_order"] == {"google": ["Casa", "Estudos"]}
+    assert len(pushed) == 1
+    assert pushed[0]["category_order"] == {"google": ["Casa", "Estudos"]}

@@ -61,7 +61,7 @@ def test_phonebox_shortcuts_example_matches_phonebox_rules() -> None:
     shortcuts = json.loads(shortcuts_path.read_text(encoding="utf-8"))
     assert isinstance(shortcuts, list)
     ids = {sc["id"] for sc in shortcuts}
-    assert ids == {"abrir-tarefa", "concluir-tarefa"}
+    assert ids == {"abrir-tarefa", "concluir-tarefa", "reordenar-categoria"}
 
     for sc in shortcuts:
         assert re.fullmatch(r"[a-z0-9-]+", sc["id"])
@@ -178,6 +178,37 @@ def test_doctor_passes_when_environment_is_healthy(safe_dir: Path) -> None:
         },
     )
     assert all(c.status in ("OK", "WARN") for c in checks)
+    by_name = {c.name: c for c in checks}
+    assert by_name["phonebox_shortcuts"].status == "OK"
+
+
+def test_doctor_warns_without_failing_when_reorder_shortcut_missing_or_malformed(safe_dir: Path) -> None:
+    shortcuts = json.loads(
+        (REPO_ROOT / "config" / "phonebox-shortcuts.example.json").read_text(encoding="utf-8")
+    )
+    only_required = [sc for sc in shortcuts if sc["id"] != "reordenar-categoria"]
+    pb_cfg = safe_dir / "pb_config.json"
+    pb_cfg.write_text(json.dumps({"shortcuts": only_required}), encoding="utf-8")
+
+    res_missing = cli._check_phonebox_shortcuts(pb_cfg)
+    assert res_missing.status == "WARN"
+    assert "reordenar-categoria" in res_missing.detail
+
+    malformed = only_required + [
+        {"id": "reordenar-categoria", "cmd": "python -m cli", "args": "reorder {value}", "toggle": False, "value": {"min": 0, "max": 999999, "step": 1}}
+    ]
+    pb_cfg.write_text(json.dumps({"shortcuts": malformed}), encoding="utf-8")
+    res_bad = cli._check_phonebox_shortcuts(pb_cfg)
+    assert res_bad.status == "WARN"
+    assert "reordenar-categoria" in res_bad.detail
+
+
+def test_cli_parser_accepts_action_reorder() -> None:
+    parser = cli._build_parser()
+    args = parser.parse_args(["action", "reorder", "20200"])
+    assert args.command == "action"
+    assert args.verb == "reorder"
+    assert args.seq_id == "20200"
 
 
 def test_auth_google_writes_token_atomically_with_0600(safe_dir: Path) -> None:

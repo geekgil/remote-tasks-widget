@@ -11,10 +11,12 @@ import pytest
 from phonebox_tasks.config import NotificationsConfig, PhoneBoxConfig
 from phonebox_tasks.connectors.base import FetchedTask
 from phonebox_tasks.payload import (
+    MAX_GROUP_CHARS,
     MAX_PAYLOAD_BYTES,
     PushError,
     build_push_payload,
     push_payload,
+    resolve_category_labels,
     send_notification,
 )
 from phonebox_tasks.state import empty_state, reconcile_source
@@ -174,3 +176,41 @@ def test_push_handles_http_exception_and_ipv6_host() -> None:
     with pytest.raises(PushError):
         push_payload(pb, b'{"items":[]}', opener=fake_bad_status)
     assert seen_urls == ["http://[::1]:8765/api/push/minhas_tarefas"]
+
+
+def test_payload_includes_truncated_category_order_and_resolves_labels() -> None:
+    st = empty_state()
+    long_name = "Categoria " + ("X" * 80)
+    reconcile_source(
+        st,
+        "google",
+        [
+            FetchedTask("google", "L1", "g1", "T1", "A", "https://tasks.google.com/", "A", "A", "L1"),
+            FetchedTask("google", "L2", "g2", "T2", "B", "https://tasks.google.com/", "B", "B", "L2"),
+            FetchedTask("google", "L3", "g3", "T3", long_name, "https://tasks.google.com/", long_name, long_name, "L3"),
+        ],
+        "ok",
+        now=1000.0,
+    )
+    reconcile_source(
+        st,
+        "azure",
+        [
+            FetchedTask("azure", "P", "a1", "A1", "Active", "https://dev.azure.com/org/P/_workitems/edit/1", "Deliverable 1"),
+        ],
+        "ok",
+        now=1000.0,
+    )
+
+    cat_order = {"google": ["B", long_name, "Inexistente"]}
+    payload, _ = build_push_payload(
+        st, sync_interval_s=120, max_items=50, category_order=cat_order, now=1000.0
+    )
+
+    assert "category_order" in payload
+    assert len(payload["category_order"]["google"][1]) <= MAX_GROUP_CHARS
+    assert payload["category_order"]["google"][1].endswith("…")
+
+    resolved = resolve_category_labels(st, "google", 50, cat_order)
+    assert resolved == ["B", payload["category_order"]["google"][1], "A"]
+    assert resolve_category_labels(st, "azure", 50, cat_order) == ["Deliverable 1"]

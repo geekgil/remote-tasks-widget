@@ -7,7 +7,7 @@ import http.client
 from itertools import zip_longest
 import json
 import time
-from typing import Any, Callable
+from typing import Any, Callable, Mapping, Sequence
 import urllib.error
 import urllib.request
 
@@ -59,11 +59,62 @@ def _interleave_by_source(raw_items: list[dict[str, Any]]) -> list[dict[str, Any
     return interleaved
 
 
+def _item_category_label(item: dict[str, Any]) -> str:
+    """Resolve o rótulo de categoria de um item com a mesma precedência e truncamento do widget."""
+    raw_list_title = item.get("list_title")
+    if raw_list_title:
+        label, _ = _truncate_text(str(raw_list_title), MAX_GROUP_CHARS)
+        return label
+    raw_group = item.get("group")
+    if raw_group:
+        label, _ = _truncate_text(str(raw_group), MAX_GROUP_CHARS)
+        return label
+    return "Azure DevOps" if str(item.get("source") or "") == "azure" else "Sem lista"
+
+
+def resolve_category_labels(
+    state: dict[str, Any],
+    source: str,
+    max_items: int,
+    category_order: Mapping[str, Sequence[str]] | None = None,
+) -> list[str]:
+    """Calcula a ordem visível das categorias para `source`, alinhada com build_push_payload e o widget."""
+    raw_items = _interleave_by_source(list(state.get("items", {}).values()))[:max_items]
+    if source != "all":
+        raw_items = [it for it in raw_items if str(it.get("source") or "") == source]
+
+    default_order: list[str] = []
+    present: set[str] = set()
+    for item in raw_items:
+        label = _item_category_label(item)
+        if label not in present:
+            present.add(label)
+            default_order.append(label)
+
+    saved_raw = (category_order or {}).get(source)
+    if not saved_raw:
+        return default_order
+
+    ordered: list[str] = []
+    seen: set[str] = set()
+    for lbl in saved_raw:
+        t_lbl, _ = _truncate_text(str(lbl), MAX_GROUP_CHARS)
+        if t_lbl in present and t_lbl not in seen:
+            ordered.append(t_lbl)
+            seen.add(t_lbl)
+    for lbl in default_order:
+        if lbl not in seen:
+            ordered.append(lbl)
+            seen.add(lbl)
+    return ordered
+
+
 def build_push_payload(
     state: dict[str, Any],
     *,
     sync_interval_s: int,
     max_items: int,
+    category_order: Mapping[str, Sequence[str]] | None = None,
     now: float | None = None,
     max_bytes: int = MAX_PAYLOAD_BYTES,
 ) -> tuple[dict[str, Any], bytes]:
@@ -134,6 +185,13 @@ def build_push_payload(
             entry["list_title"] = list_title
         public_items.append(entry)
 
+    category_order_out: dict[str, list[str]] = {}
+    if category_order:
+        for src, labels in category_order.items():
+            category_order_out[str(src)] = [
+                _truncate_text(str(lbl), MAX_GROUP_CHARS)[0] for lbl in labels
+            ]
+
     payload: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "generated_at": generated_at,
@@ -142,6 +200,7 @@ def build_push_payload(
         "sources": sources_out,
         "truncated": truncated,
         "omitted_count": omitted_count,
+        "category_order": category_order_out,
         "items": public_items,
     }
 

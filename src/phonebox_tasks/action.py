@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import logging
 import re
 import subprocess
@@ -9,7 +10,7 @@ import time
 from typing import Any, Callable, Sequence
 import urllib.request
 
-from phonebox_tasks.config import AppConfig
+from phonebox_tasks.config import AppConfig, ConfigError, load_config, save_category_order
 from phonebox_tasks.connectors.azure import AzureConnector
 from phonebox_tasks.connectors.base import (
     ConnectorError,
@@ -19,7 +20,15 @@ from phonebox_tasks.connectors.base import (
 )
 from phonebox_tasks.connectors.google_tasks import GoogleTasksConnector
 from phonebox_tasks.log_utils import get_logger
-from phonebox_tasks.payload import PushError, build_push_payload, push_payload, send_notification
+from phonebox_tasks.payload import (
+    MAX_GROUP_CHARS,
+    PushError,
+    _truncate_text,
+    build_push_payload,
+    push_payload,
+    resolve_category_labels,
+    send_notification,
+)
 from phonebox_tasks.state import (
     MAX_SEQ_ID,
     StateLockError,
@@ -31,8 +40,23 @@ from phonebox_tasks.state import (
 from phonebox_tasks.sync import run_sync
 from phonebox_tasks.url_guard import UrlValidationError, open_url
 
-VALID_ACTIONS = frozenset({"open", "done"})
+VALID_ACTIONS = frozenset({"open", "done", "reorder"})
+REORDER_SOURCES = {0: "all", 1: "azure", 2: "google"}
 SEQ_ID_RE = re.compile(r"\A[0-9]{1,7}\Z")
+
+
+def parse_reorder_code(raw: str) -> tuple[str, int, int]:
+    """Decodifica código numérico `source*10000 + from_idx*100 + to_idx` (0..29999)."""
+    if not isinstance(raw, str) or not SEQ_ID_RE.fullmatch(raw):
+        raise ValueError(f"código de reorder inválido: {raw!r}")
+    value = int(raw)
+    source_code = value // 10000
+    if value < 0 or source_code not in REORDER_SOURCES:
+        raise ValueError(f"código de reorder fora da faixa permitida (0..29999): {value}")
+    rem = value % 10000
+    from_idx = rem // 100
+    to_idx = rem % 100
+    return REORDER_SOURCES[source_code], from_idx, to_idx
 
 
 def parse_seq_id(raw: str) -> int:
@@ -57,6 +81,7 @@ def publish_state(
         state,
         sync_interval_s=config.sync.interval_s,
         max_items=config.sync.max_items,
+        category_order=config.category_order,
         now=now,
     )
     try:
@@ -80,6 +105,16 @@ def _resolve_connector(
     return None
 
 
+def _fresh_category_order(config: AppConfig) -> dict[str, tuple[str, ...]]:
+    """Recarrega category_order de config.json sob lock, com fallback para config em memória."""
+    if not config.config_path.is_file():
+        return config.category_order
+    try:
+        return load_config(config.config_path).category_order
+    except (ConfigError, OSError):
+        return config.category_order
+
+
 def _publish_rollback(
     config: AppConfig,
     store: StateStore,
@@ -90,13 +125,20 @@ def _publish_rollback(
 ) -> None:
     """Relê state.json fresco sob lock (com fallback) e publica reversão fora do lock."""
     fresh_state: dict[str, Any] | None = None
+    fresh_cat_order = config.category_order
     try:
         with store.locked():
             fresh_state = store.load()
+            fresh_cat_order = _fresh_category_order(config)
     except (StateLockError, ValueError, OSError):
         fresh_state = fallback_state
     if fresh_state is not None:
-        publish_state(config, fresh_state, opener=opener, now=now)
+        publish_state(
+            replace(config, category_order=fresh_cat_order),
+            fresh_state,
+            opener=opener,
+            now=now,
+        )
 
 
 def _safe_resync(
@@ -189,6 +231,100 @@ def run_action(
             error=f"ação inválida: {action!r}",
         )
         return 2
+
+    if action == "reorder":
+        try:
+            reorder_source, from_idx, to_idx = parse_reorder_code(raw_seq_id)
+        except ValueError as exc:
+            log_entry(
+                logging.ERROR,
+                "Parâmetro de reorder inválido",
+                status="invalid_args",
+                error=str(exc),
+            )
+            return 2
+
+        store = StateStore(config.state_dir)
+        out_of_range = False
+        labels_count = 0
+        try:
+            with store.locked():
+                state_snapshot = store.load()
+                fresh_cfg = load_config(config.config_path)
+                labels = resolve_category_labels(
+                    state_snapshot,
+                    reorder_source,
+                    fresh_cfg.sync.max_items,
+                    fresh_cfg.category_order,
+                )
+                labels_count = len(labels)
+                if from_idx >= labels_count or to_idx >= labels_count:
+                    out_of_range = True
+                    updated_cfg = fresh_cfg
+                elif from_idx != to_idx:
+                    moved = labels.pop(from_idx)
+                    labels.insert(to_idx, moved)
+                    visible_set = set(labels)
+                    extras: list[str] = []
+                    for prev_lbl in fresh_cfg.category_order.get(reorder_source, ()):
+                        trunc_lbl, _ = _truncate_text(str(prev_lbl), MAX_GROUP_CHARS)
+                        if prev_lbl not in visible_set and trunc_lbl not in visible_set:
+                            extras.append(prev_lbl)
+                            visible_set.add(prev_lbl)
+                    merged_order = labels + extras
+                    save_category_order(fresh_cfg.config_path, reorder_source, merged_order)
+                    updated_cfg = replace(
+                        fresh_cfg,
+                        category_order={
+                            **fresh_cfg.category_order,
+                            reorder_source: tuple(merged_order),
+                        },
+                    )
+                else:
+                    updated_cfg = fresh_cfg
+        except (StateLockError, ConfigError, ValueError, OSError) as exc:
+            err = sanitize_summary(str(exc))
+            log_entry(
+                logging.ERROR,
+                "Falha ao reordenar categorias",
+                status="state_error",
+                source=reorder_source,
+                error=err,
+            )
+            notify_failure("Erro ao reordenar categorias", err)
+            return 1
+
+        now = now_fn()
+        if out_of_range:
+            msg = (
+                f"Índice fora da faixa para {reorder_source}: "
+                f"from={from_idx}, to={to_idx}, categorias={labels_count}"
+            )
+            publish_state(updated_cfg, state_snapshot, opener=opener, now=now)
+            log_entry(
+                logging.WARNING,
+                msg,
+                status="out_of_range",
+                source=reorder_source,
+                error=msg,
+            )
+            return 1
+
+        push_ok, push_err = publish_state(updated_cfg, state_snapshot, opener=opener, now=now)
+        if not push_ok:
+            log.warning(
+                "Falha no publish imediato pós-reorder: %s",
+                push_err,
+                extra={"fields": {"event": "publish_error", "source": reorder_source}},
+            )
+
+        log_entry(
+            logging.INFO,
+            "Ordem de categorias atualizada",
+            status="ok",
+            source=reorder_source,
+        )
+        return 0
 
     try:
         seq_id = parse_seq_id(raw_seq_id)
@@ -363,11 +499,13 @@ def run_action(
 
     # Sucesso na origem: readquire lock, grava tombstone, salva e libera lock.
     now = now_fn()
+    fresh_cat_order = config.category_order
     try:
         with store.locked():
             updated_state = store.load()
             mark_done(updated_state, seq_id, now=now)
             store.save(updated_state)
+            fresh_cat_order = _fresh_category_order(config)
     except (StateLockError, ValueError, OSError) as exc:
         err = sanitize_summary(str(exc))
         log_entry(
@@ -382,7 +520,12 @@ def run_action(
         return 1
 
     # Publicação rápida (< 50 ms) fora do lock + re-sync com a origem.
-    push_ok, push_err = publish_state(config, updated_state, opener=opener, now=now)
+    push_ok, push_err = publish_state(
+        replace(config, category_order=fresh_cat_order),
+        updated_state,
+        opener=opener,
+        now=now,
+    )
     if not push_ok:
         log.warning(
             "Falha no publish imediato pós-tombstone: %s",
@@ -414,13 +557,13 @@ def run_action_argv(
     config: AppConfig,
     **kwargs: Any,
 ) -> int:
-    """Valida exatamente dois argumentos posicionais (open|done e seq_id) e executa run_action."""
+    """Valida exatamente dois argumentos posicionais (open|done|reorder e valor) e executa run_action."""
     if len(argv) != 2:
         log = kwargs.get("logger") or get_logger(
             "phonebox_tasks.action", config.state_dir / "action.log"
         )
         log.error(
-            "Quantidade inválida de argumentos para action (esperado: <open|done> <seq_id>)",
+            "Quantidade inválida de argumentos para action (esperado: <open|done|reorder> <valor>)",
             extra={
                 "fields": {
                     "event": "action",

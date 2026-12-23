@@ -10,7 +10,13 @@ import tempfile
 
 import pytest
 
-from phonebox_tasks.config import ConfigError, ENV_CONFIG_VAR, load_config, resolve_config_path
+from phonebox_tasks.config import (
+    ConfigError,
+    ENV_CONFIG_VAR,
+    load_config,
+    resolve_config_path,
+    save_category_order,
+)
 
 
 @pytest.fixture()
@@ -53,6 +59,7 @@ def test_load_valid_config_via_env_and_defaults(safe_dir: Path, monkeypatch: pyt
     assert cfg.notifications.sound is True
     assert cfg.notifications.vibrate is True
     assert cfg.notifications.seconds == 12
+    assert cfg.category_order == {}
 
 
 def test_explicit_flag_overrides_env_and_xdg(safe_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -164,3 +171,68 @@ def test_schema_exact_valid_boundaries(safe_dir: Path) -> None:
     cfg = load_config(cfg_file)
     assert cfg.sync.interval_s == 60
     assert cfg.sync.max_items == 200
+
+
+def test_load_and_validate_category_order(safe_dir: Path) -> None:
+    cfg_file = _write_json(
+        safe_dir / "config.json",
+        {
+            "state_dir": str(safe_dir / "state"),
+            "category_order": {
+                "google": ["Casa", "Estudos"],
+                "azure": ["Deliverable B", "Deliverable A"],
+            },
+        },
+    )
+    cfg = load_config(cfg_file)
+    assert cfg.category_order == {
+        "google": ("Casa", "Estudos"),
+        "azure": ("Deliverable B", "Deliverable A"),
+    }
+
+
+@pytest.mark.parametrize(
+    "bad_cat",
+    [
+        ["not-a-dict"],
+        {"jira": ["A"]},
+        {"google": "not-a-list"},
+        {"azure": [123]},
+    ],
+)
+def test_rejects_invalid_category_order(safe_dir: Path, bad_cat: object) -> None:
+    cfg_file = _write_json(
+        safe_dir / "config.json",
+        {"state_dir": str(safe_dir / "state"), "category_order": bad_cat},
+    )
+    with pytest.raises(ConfigError):
+        load_config(cfg_file)
+
+
+def test_save_category_order_atomic_0600_preserves_other_keys(safe_dir: Path, tmp_path: Path) -> None:
+    import stat
+
+    cfg_file = _write_json(
+        safe_dir / "config.json",
+        {
+            "state_dir": str(safe_dir / "state"),
+            "phonebox": {"port": 9999},
+            "category_order": {"azure": ["D1", "D2"]},
+        },
+        mode=0o600,
+    )
+
+    save_category_order(cfg_file, "google", ["Casa", "Pessoal"])
+
+    assert stat.S_IMODE(cfg_file.stat().st_mode) == 0o600
+    saved = json.loads(cfg_file.read_text(encoding="utf-8"))
+    assert saved["phonebox"] == {"port": 9999}
+    assert saved["category_order"] == {
+        "azure": ["D1", "D2"],
+        "google": ["Casa", "Pessoal"],
+    }
+
+    with pytest.raises(ConfigError):
+        save_category_order(cfg_file, "invalid", ["A"])
+    with pytest.raises(ConfigError, match="/tmp"):
+        save_category_order(tmp_path / "config.json", "google", ["A"])

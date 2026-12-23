@@ -9,11 +9,14 @@ import os
 from pathlib import Path
 import re
 import stat
-from typing import Any
+from typing import Any, Sequence
+
+from phonebox_tasks.state import write_json_atomic
 
 PUSH_KEY_RE = re.compile(r"^[A-Za-z0-9_.\-]{1,64}$")
 ENV_CONFIG_VAR = "PHONEBOX_TASKS_CONFIG"
 DEFAULT_APP_DIR = "phonebox-tasks"
+VALID_CATEGORY_SOURCES = frozenset({"all", "azure", "google"})
 
 DEFAULT_AZURE_TYPES = ("Task", "Deliverable", "Bug")
 DEFAULT_AZURE_EXCLUDE_STATES = ("Closed", "Done", "Removed")
@@ -82,6 +85,7 @@ class AppConfig:
     google: GoogleConfig
     notifications: NotificationsConfig
     security: SecurityConfig
+    category_order: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 def _default_config_dir() -> Path:
@@ -292,6 +296,15 @@ def load_config(
         )
     )
 
+    cat_raw = _require_section(raw, "category_order")
+    category_order: dict[str, tuple[str, ...]] = {}
+    for src_key, labels in cat_raw.items():
+        if src_key not in VALID_CATEGORY_SOURCES:
+            raise ConfigError(
+                f"Chave inválida em category_order: {src_key!r} (esperado: all, azure ou google)."
+            )
+        category_order[src_key] = _require_str_tuple(labels, f"category_order.{src_key}")
+
     return AppConfig(
         config_path=cfg_path,
         state_dir=state_dir,
@@ -301,4 +314,43 @@ def load_config(
         google=google,
         notifications=notifications,
         security=security,
+        category_order=category_order,
     )
+
+
+def save_category_order(
+    config_path: str | os.PathLike[str],
+    source: str,
+    order: Sequence[str],
+) -> Path:
+    """Atualiza category_order.<source> em config.json atomicamente (0600) preservando demais chaves."""
+    if source not in VALID_CATEGORY_SOURCES:
+        raise ConfigError(
+            f"Fonte inválida para category_order: {source!r} (esperado: all, azure ou google)."
+        )
+    if not all(isinstance(item, str) for item in order):
+        raise ConfigError(f"category_order.{source} deve ser uma lista de strings.")
+
+    cfg_path = _reject_tmp_path(Path(config_path), "config.json")
+    if not cfg_path.is_file():
+        raise ConfigError(f"Arquivo de configuração não encontrado: {cfg_path}")
+
+    try:
+        raw = json.loads(cfg_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ConfigError(f"JSON inválido em {cfg_path}: {exc.msg}") from exc
+
+    if not isinstance(raw, dict):
+        raise ConfigError("A raiz de config.json deve ser um objeto JSON.")
+
+    cat_raw = raw.get("category_order")
+    if cat_raw is None:
+        cat_raw = {}
+    elif not isinstance(cat_raw, dict):
+        raise ConfigError("Seção 'category_order' deve ser um objeto JSON.")
+
+    updated_cat = dict(cat_raw)
+    updated_cat[source] = list(order)
+    raw["category_order"] = updated_cat
+    write_json_atomic(cfg_path, raw)
+    return cfg_path

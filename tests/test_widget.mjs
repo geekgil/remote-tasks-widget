@@ -64,6 +64,28 @@ class FakeElement {
     this.disabled = false;
     this.type = '';
     this._textContent = '';
+    this._rect = { top: 0, height: 28 };
+    this.capturedPointerId = null;
+  }
+  getBoundingClientRect() {
+    return this._rect;
+  }
+  setPointerCapture(pid) {
+    this.capturedPointerId = pid;
+  }
+  releasePointerCapture(pid) {
+    if (this.capturedPointerId === pid) this.capturedPointerId = null;
+  }
+  dispatch(type, ev = {}) {
+    let prevented = false;
+    const eventObj = {
+      preventDefault() { prevented = true; },
+      stopPropagation() {},
+      ...ev,
+      get defaultPrevented() { return prevented; },
+    };
+    for (const fn of this.listeners[type] || []) fn(eventObj);
+    return eventObj;
   }
   get firstChild() {
     return this.children[0] || null;
@@ -176,7 +198,7 @@ class FakeClock {
   }
 }
 
-function mountWidget(file, { initialPush = undefined, fireOnSubscribe = true, startMs = 1_700_000_000_000 } = {}) {
+function mountWidget(file, { initialPush = undefined, fireOnSubscribe = true, startMs = 1_700_000_000_000, localStorage = undefined } = {}) {
   const html = readWidget(file);
   const script = extractScript(html);
   const clock = new FakeClock(startMs);
@@ -221,6 +243,12 @@ function mountWidget(file, { initialPush = undefined, fireOnSubscribe = true, st
   };
 
   const windowObj = { phonebox };
+  if (localStorage !== undefined) {
+    Object.defineProperty(windowObj, 'localStorage', {
+      get: typeof localStorage === 'function' ? localStorage : () => localStorage,
+      configurable: true,
+    });
+  }
   const context = vm.createContext({
     window: windowObj,
     document,
@@ -309,16 +337,22 @@ test('todas as 3 variantes são fragmentos HTML válidos, seguros e consistentes
     // Requisitos obrigatórios de CSS e JS
     assert.match(css, /overflow-y:\s*auto/, `${variant.file}: deve sobrescrever overflow-y: auto`);
     assert.match(css, /touch-action:\s*pan-y/, `${variant.file}: deve definir touch-action: pan-y`);
+    assert.match(css, /touch-action:\s*none/, `${variant.file}: handle de arraste deve definir touch-action: none`);
     assert.match(css, /pan-x pan-y/, `${variant.file}: deve comentar ajuste para swipe: true`);
     assert.match(css, /flex:\s*0\s+0\s+44px/, `${variant.file}: checkbox deve ter flex: 0 0 44px`);
     assert.match(css, /min-width:\s*44px/, `${variant.file}: checkbox min-width 44px`);
     assert.match(css, /min-height:\s*44px/, `${variant.file}: checkbox min-height 44px`);
     assert.match(css, /overflow-wrap:\s*anywhere/, `${variant.file}: títulos devem quebrar sem empurrar checkbox`);
 
+    // Proibido draggable="true" e botões visuais ↑/↓
+    assert.doesNotMatch(html, /\bdraggable\b/i, `${variant.file}: proibido draggable="true"`);
+    assert.doesNotMatch(html, /\brt-sec-move\b/, `${variant.file}: botões ↑/↓ devem ser substituídos por .rt-sec-drag`);
+
     assert.match(js, /PUSH_KEY\s*=\s*'minhas_tarefas'/);
     assert.match(js, /\.on\(\s*'push'/);
     assert.match(js, /'abrir-tarefa'/);
     assert.match(js, /'concluir-tarefa'/);
+    assert.match(js, /'reordenar-categoria'/);
 
     // Normaliza apenas o bloco WIDGET_CONFIG para provar corpo 100% idêntico
     const stripped = html.replace(/var WIDGET_CONFIG = \{[\s\S]*?\};/, 'var WIDGET_CONFIG = __CONFIG__;');
@@ -685,4 +719,192 @@ test('preserva scrollTop, transita para stale no interval, trata fonte desabilit
     }),
   });
   assert.equal(byClass(azMounted.root, 'rt-footer').length, 0);
+});
+
+// === 10. Reordenação de categorias via drag-and-drop (Pointer Events) e category_order ===
+
+function assignRowRects(root) {
+  const rows = byClass(root, 'rt-sec-row');
+  rows.forEach((row, i) => {
+    row._rect = { top: i * 100, height: 28 };
+  });
+  return rows;
+}
+
+test('drag-and-drop Pointer Events reordena otimisticamente, envia reordenar-categoria e limpa no push', () => {
+  const now = 1_700_000_000_000;
+  const baseItems = [
+    { seq_id: 1, source: 'google', list_title: 'Estudos', group: 'Estudos', title: 'Tarefa E1', subtitle: 'Estudos' },
+    { seq_id: 2, source: 'google', list_title: 'Pessoal', group: 'Pessoal', title: 'Tarefa P1', subtitle: 'Pessoal' },
+    { seq_id: 3, source: 'google', list_title: 'Casa', group: 'Casa', title: 'Tarefa C1', subtitle: 'Casa' },
+  ];
+
+  const { root, push, runCalls } = mountWidget('widget_google.html', {
+    initialPush: makePayload(now, { items: baseItems }),
+    startMs: now,
+  });
+
+  const labels = () => byClass(root, 'rt-sec-label').map((el) => el.textContent);
+  const handles = () => byClass(root, 'rt-sec-drag');
+
+  assert.deepEqual(labels(), ['▾ Estudos', '▾ Pessoal', '▾ Casa']);
+  assert.equal(handles().length, 3);
+  assert.equal(handles()[0].textContent, '⋮⋮');
+
+  // R1: Arrasta categoria idx=2 ("Casa") para cima até idx=0 ("Estudos")
+  const rows = assignRowRects(root);
+  const handle2 = handles()[2];
+  handle2.dispatch('pointerdown', { pointerId: 7, button: 0, clientY: 214 });
+  assert.equal(rows[2].classList.contains('dragging'), true);
+
+  handle2.dispatch('pointermove', { pointerId: 7, clientY: 10 });
+  assert.equal(rows[0].classList.contains('drop-before'), true);
+  assert.equal(rows[1].classList.contains('drop-before'), false);
+
+  handle2.dispatch('pointerup', { pointerId: 7, clientY: 10 });
+
+  // Ordem otimista aplicada imediatamente + shortcut google (2) * 10000 + 2 * 100 + 0 = 20200
+  assert.deepEqual(labels(), ['▾ Casa', '▾ Estudos', '▾ Pessoal']);
+  assert.equal(runCalls.length, 1);
+  assert.deepEqual(runCalls[0], { id: 'reordenar-categoria', val: 20200, at: now });
+
+  // Novo push com category_order confirmado + nova categoria (R6)
+  push({
+    minhas_tarefas: makePayload(now + 1000, {
+      category_order: { google: ['Casa', 'Estudos', 'Pessoal'] },
+      items: [
+        ...baseItems,
+        { seq_id: 4, source: 'google', list_title: 'Viagem', group: 'Viagem', title: 'Tarefa V1', subtitle: 'Viagem' },
+      ],
+    }),
+  });
+  assert.deepEqual(labels(), ['▾ Casa', '▾ Estudos', '▾ Pessoal', '▾ Viagem']);
+
+  // Arraste para baixo: idx=0 ("Casa") -> idx=2 ("Pessoal") => 20002
+  const rowsDown = assignRowRects(root);
+  const handle0 = handles()[0];
+  handle0.dispatch('pointerdown', { pointerId: 8, button: 0, clientY: 14 });
+  handle0.dispatch('pointermove', { pointerId: 8, clientY: 220 });
+  assert.equal(rowsDown[2].classList.contains('drop-after'), true);
+  handle0.dispatch('pointerup', { pointerId: 8, clientY: 220 });
+  assert.deepEqual(labels(), ['▾ Estudos', '▾ Pessoal', '▾ Casa', '▾ Viagem']);
+});
+
+test('R2 e R5: soltar na mesma posição, pointercancel, teclado e categoria única', () => {
+  const now = 1_700_000_000_000;
+  const baseItems = [
+    { seq_id: 1, source: 'azure', list_title: 'Entrega A', group: 'Entrega A', title: 'T1', subtitle: 'Active' },
+    { seq_id: 2, source: 'azure', list_title: 'Entrega B', group: 'Entrega B', title: 'T2', subtitle: 'Active' },
+  ];
+
+  const { root, push, runCalls, clock } = mountWidget('widget_azure.html', {
+    initialPush: makePayload(now, { items: baseItems }),
+    startMs: now,
+  });
+
+  const labels = () => byClass(root, 'rt-sec-label').map((el) => el.textContent);
+  const handles = () => byClass(root, 'rt-sec-drag');
+
+  // R2a: soltar na mesma posição não chama phonebox.run
+  let rows = assignRowRects(root);
+  handles()[0].dispatch('pointerdown', { pointerId: 1, button: 0, clientY: 14 });
+  handles()[0].dispatch('pointermove', { pointerId: 1, clientY: 20 });
+  handles()[0].dispatch('pointerup', { pointerId: 1, clientY: 20 });
+  assert.deepEqual(labels(), ['▾ Entrega A', '▾ Entrega B']);
+  assert.equal(runCalls.length, 0);
+  assert.equal(rows[0].classList.contains('dragging'), false);
+
+  // R2b: pointercancel restaura visual sem alterar ordem nem chamar phonebox.run
+  rows = assignRowRects(root);
+  handles()[1].dispatch('pointerdown', { pointerId: 2, button: 0, clientY: 114 });
+  handles()[1].dispatch('pointermove', { pointerId: 2, clientY: 5 });
+  assert.equal(rows[0].classList.contains('drop-before'), true);
+  handles()[1].dispatch('pointercancel', { pointerId: 2 });
+  assert.equal(rows[1].classList.contains('dragging'), false);
+  assert.equal(rows[0].classList.contains('drop-before'), false);
+  assert.deepEqual(labels(), ['▾ Entrega A', '▾ Entrega B']);
+  assert.equal(runCalls.length, 0);
+
+  // Acessibilidade via teclado no handle (ArrowUp em idx=1 -> idx=0; azure=1 => 10100)
+  handles()[1].dispatch('keydown', { key: 'ArrowUp' });
+  assert.deepEqual(labels(), ['▾ Entrega B', '▾ Entrega A']);
+  assert.equal(runCalls.length, 1);
+  assert.deepEqual(runCalls[0], { id: 'reordenar-categoria', val: 10100, at: now });
+
+  // Timeout otimista reverte se nenhum push atualizado chegar em 15s
+  clock.advance(15_000);
+  assert.deepEqual(labels(), ['▾ Entrega A', '▾ Entrega B']);
+
+  // R5: Com apenas 1 categoria, handle ⋮⋮ não é renderizado
+  push({
+    minhas_tarefas: makePayload(clock.now(), { items: [baseItems[0]] }),
+  });
+  assert.equal(byClass(root, 'rt-sec-drag').length, 0);
+});
+
+test('R4/R6: ordem recebida em payload.category_order sobrevive a remontagem sem localStorage', () => {
+  const now = 1_700_000_000_000;
+  const entry = makePayload(now, {
+    category_order: { google: ['B', 'A'] },
+    items: [
+      { seq_id: 1, source: 'google', list_title: 'A', group: 'A', title: 'T1', subtitle: 'A' },
+      { seq_id: 2, source: 'google', list_title: 'B', group: 'B', title: 'T2', subtitle: 'B' },
+      { seq_id: 3, source: 'google', list_title: 'C', group: 'C', title: 'T3', subtitle: 'C' },
+    ],
+  });
+
+  const mounted = mountWidget('widget_google.html', {
+    initialPush: entry,
+    startMs: now,
+    localStorage() {
+      throw new Error('SecurityError');
+    },
+  });
+  assert.deepEqual(
+    byClass(mounted.root, 'rt-sec-label').map((el) => el.textContent),
+    ['▾ B', '▾ A', '▾ C']
+  );
+});
+
+test('rollback push com generated_at_ms mais novo limpa pendingOrder e lostpointercapture cancela arraste', () => {
+  const now = 1_700_000_000_000;
+  const baseItems = [
+    { seq_id: 1, source: 'google', list_title: 'Estudos', group: 'Estudos', title: 'T1', subtitle: 'Estudos' },
+    { seq_id: 2, source: 'google', list_title: 'Pessoal', group: 'Pessoal', title: 'T2', subtitle: 'Pessoal' },
+    { seq_id: 3, source: 'google', list_title: 'Casa', group: 'Casa', title: 'T3', subtitle: 'Casa' },
+  ];
+
+  const { root, push, runCalls } = mountWidget('widget_google.html', {
+    initialPush: makePayload(now, { items: baseItems, category_order: { google: ['Estudos', 'Pessoal', 'Casa'] } }),
+    startMs: now,
+  });
+
+  const labels = () => byClass(root, 'rt-sec-label').map((el) => el.textContent);
+  const handles = () => byClass(root, 'rt-sec-drag');
+
+  // 1) lostpointercapture durante arraste cancela sem alterar ordem nem chamar phonebox.run
+  const rows = assignRowRects(root);
+  handles()[2].dispatch('pointerdown', { pointerId: 9, button: 0, clientY: 214 });
+  handles()[2].dispatch('pointermove', { pointerId: 9, clientY: 10 });
+  assert.equal(rows[2].classList.contains('dragging'), true);
+  assert.equal(rows[0].classList.contains('drop-before'), true);
+
+  handles()[2].dispatch('lostpointercapture', { pointerId: 9 });
+  assert.equal(rows[2].classList.contains('dragging'), false);
+  assert.equal(rows[0].classList.contains('drop-before'), false);
+  assert.deepEqual(labels(), ['▾ Estudos', '▾ Pessoal', '▾ Casa']);
+  assert.equal(runCalls.length, 0);
+
+  // 2) Reorder otimista -> rollback push com generated_at_ms mais novo e category_order inalterado limpa pendingOrder
+  handles()[2].dispatch('keydown', { key: 'ArrowUp' });
+  assert.deepEqual(labels(), ['▾ Estudos', '▾ Casa', '▾ Pessoal']);
+  assert.equal(runCalls.length, 1);
+
+  push({
+    minhas_tarefas: makePayload(now + 500, {
+      items: baseItems,
+      category_order: { google: ['Estudos', 'Pessoal', 'Casa'] },
+    }),
+  });
+  assert.deepEqual(labels(), ['▾ Estudos', '▾ Pessoal', '▾ Casa']);
 });

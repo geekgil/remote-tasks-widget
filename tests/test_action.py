@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from phonebox_tasks.action import parse_seq_id, run_action, run_action_argv
+from phonebox_tasks.action import parse_reorder_code, parse_seq_id, run_action, run_action_argv
 from phonebox_tasks.config import (
     AppConfig,
     AzureConfig,
@@ -449,3 +449,134 @@ def test_done_on_missing_seq_id_notifies_and_returns_1(safe_dir: Path) -> None:
     )
     assert rc == 1
     assert len(notified) == 1
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("0", ("all", 0, 0)),
+        ("102", ("all", 1, 2)),
+        ("10102", ("azure", 1, 2)),
+        ("20200", ("google", 2, 0)),
+        ("00200", ("all", 2, 0)),
+    ],
+)
+def test_parse_reorder_code_valid(raw: str, expected: tuple[str, int, int]) -> None:
+    assert parse_reorder_code(raw) == expected
+
+
+@pytest.mark.parametrize("bad", ["abc", "-1", "30000", "39999", "1000000", "", "20200 "])
+def test_parse_reorder_code_rejects_invalid(bad: str) -> None:
+    with pytest.raises(ValueError):
+        parse_reorder_code(bad)
+
+
+def _seed_reorder_env(safe_dir: Path) -> AppConfig:
+    cfg_file = safe_dir / "config.json"
+    cfg_file.write_text(
+        json.dumps(
+            {
+                "state_dir": str(safe_dir / "state"),
+                "phonebox": {"port": 8765, "push_key": "minhas_tarefas"},
+                "sync": {"interval_s": 120, "max_items": 50},
+            }
+        ),
+        encoding="utf-8",
+    )
+    os.chmod(cfg_file, 0o600)
+    cfg = _make_config(safe_dir)
+    store = StateStore(cfg.state_dir)
+    st = empty_state()
+    reconcile_source(
+        st,
+        "google",
+        [
+            FetchedTask("google", "L1", "g1", "T1", "Estudos", "https://tasks.google.com/", "Estudos", "Estudos", "L1"),
+            FetchedTask("google", "L2", "g2", "T2", "Pessoal", "https://tasks.google.com/", "Pessoal", "Pessoal", "L2"),
+            FetchedTask("google", "L3", "g3", "T3", "Casa", "https://tasks.google.com/", "Casa", "Casa", "L3"),
+        ],
+        "ok",
+        now=1000.0,
+    )
+    store.save(st)
+    return cfg
+
+
+def test_action_reorder_persists_0600_config_and_publishes_updated_order(safe_dir: Path) -> None:
+    cfg = _seed_reorder_env(safe_dir)
+    pushed: list[dict[str, Any]] = []
+
+    def fake_opener(req: Any, timeout: Any = None) -> _FakeOkResp:
+        if "/api/push/" in req.full_url:
+            pushed.append(json.loads(req.data.decode("utf-8")))
+        return _FakeOkResp()
+
+    # google (2), fromIdx=2 ("Casa") -> toIdx=0 => 20200
+    rc = run_action_argv(["reorder", "20200"], cfg, opener=fake_opener, now_fn=lambda: 1500.0)
+
+    assert rc == 0
+    assert stat.S_IMODE(cfg.config_path.stat().st_mode) == 0o600
+    saved_cfg = json.loads(cfg.config_path.read_text(encoding="utf-8"))
+    assert saved_cfg["phonebox"] == {"port": 8765, "push_key": "minhas_tarefas"}
+    assert saved_cfg["category_order"] == {"google": ["Casa", "Estudos", "Pessoal"]}
+    assert len(pushed) == 1
+    assert pushed[0]["category_order"] == {"google": ["Casa", "Estudos", "Pessoal"]}
+
+
+def test_action_reorder_invalid_code_returns_2_without_touching_config(safe_dir: Path) -> None:
+    cfg = _seed_reorder_env(safe_dir)
+    before = cfg.config_path.read_text(encoding="utf-8")
+
+    for bad in ("abc", "-1", "39999"):
+        rc = run_action(cfg, "reorder", bad)
+        assert rc == 2
+
+    assert cfg.config_path.read_text(encoding="utf-8") == before
+
+
+def test_action_reorder_out_of_range_returns_1_and_publishes_rollback(safe_dir: Path) -> None:
+    cfg = _seed_reorder_env(safe_dir)
+    before = cfg.config_path.read_text(encoding="utf-8")
+    pushed: list[dict[str, Any]] = []
+
+    def fake_opener(req: Any, timeout: Any = None) -> _FakeOkResp:
+        if "/api/push/" in req.full_url:
+            pushed.append(json.loads(req.data.decode("utf-8")))
+        return _FakeOkResp()
+
+    # google (2), fromIdx=5 -> toIdx=0 (only 3 categories exist)
+    rc = run_action(cfg, "reorder", "20500", opener=fake_opener, now_fn=lambda: 1600.0)
+
+    assert rc == 1
+    assert cfg.config_path.read_text(encoding="utf-8") == before
+    assert len(pushed) == 1
+    assert pushed[0]["category_order"] == {}
+
+
+def test_action_reorder_preserves_dormant_saved_categories(safe_dir: Path) -> None:
+    cfg = _seed_reorder_env(safe_dir)
+    # Pre-popula config.json com duas categorias dormentes (sem tarefas ativas no state.json)
+    raw_cfg = json.loads(cfg.config_path.read_text(encoding="utf-8"))
+    raw_cfg["category_order"] = {"google": ["Dormente1", "Estudos", "Dormente2", "Pessoal", "Casa"]}
+    cfg.config_path.write_text(json.dumps(raw_cfg), encoding="utf-8")
+    os.chmod(cfg.config_path, 0o600)
+
+    pushed: list[dict[str, Any]] = []
+
+    def fake_opener(req: Any, timeout: Any = None) -> _FakeOkResp:
+        if "/api/push/" in req.full_url:
+            pushed.append(json.loads(req.data.decode("utf-8")))
+        return _FakeOkResp()
+
+    # Visíveis na ordem atual: ["Estudos", "Pessoal", "Casa"]; move idx=2 ("Casa") -> idx=0
+    rc = run_action(cfg, "reorder", "20200", opener=fake_opener, now_fn=lambda: 1700.0)
+
+    assert rc == 0
+    saved_cfg = json.loads(cfg.config_path.read_text(encoding="utf-8"))
+    assert saved_cfg["category_order"] == {
+        "google": ["Casa", "Estudos", "Pessoal", "Dormente1", "Dormente2"]
+    }
+    assert len(pushed) == 1
+    assert pushed[0]["category_order"] == {
+        "google": ["Casa", "Estudos", "Pessoal", "Dormente1", "Dormente2"]
+    }

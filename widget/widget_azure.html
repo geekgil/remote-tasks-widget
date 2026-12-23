@@ -145,13 +145,31 @@
     scrollbar-width: thin;
     scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
   }
+  .rt-sec-row {
+    display: flex;
+    align-items: stretch;
+    gap: 4px;
+    flex-shrink: 0;
+    position: relative;
+  }
+  .rt-sec-row.dragging {
+    opacity: 0.45;
+  }
+  .rt-sec-row.drop-before {
+    box-shadow: inset 0 2px 0 0 var(--rt-az);
+  }
+  .rt-sec-row.drop-after {
+    box-shadow: inset 0 -2px 0 0 var(--rt-az);
+  }
   .rt-sec-head {
+    flex: 1;
+    min-width: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    height: 25px;
-    min-height: 25px;
+    height: 28px;
+    min-height: 28px;
     padding: 0 8px;
     border-radius: 6px;
     border: 1px solid rgba(255, 255, 255, 0.06);
@@ -163,10 +181,35 @@
     letter-spacing: 0.05em;
     text-transform: uppercase;
     cursor: pointer;
-    flex-shrink: 0;
   }
   .rt-sec-head:active { background: rgba(255, 255, 255, 0.08); }
-  .rt-sec-head:focus-visible { outline: 2px solid var(--rt-az); outline-offset: -2px; }
+  .rt-sec-head:focus-visible,
+  .rt-sec-drag:focus-visible { outline: 2px solid var(--rt-az); outline-offset: -2px; }
+  .rt-sec-drag {
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--rt-text-muted);
+    font: inherit;
+    font-size: 13px;
+    line-height: 1;
+    display: grid;
+    place-items: center;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    flex-shrink: 0;
+  }
+  .rt-sec-drag:active {
+    cursor: grabbing;
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--rt-text);
+  }
   .rt-sec-label {
     display: inline-flex;
     align-items: center;
@@ -356,6 +399,8 @@
     .rt-root { padding: 6px 8px; gap: 6px; }
     .rt-header { min-height: 24px; padding-bottom: 4px; }
     .rt-list { gap: 4px; }
+    .rt-sec-head { height: 25px; min-height: 25px; }
+    .rt-sec-drag { width: 25px; min-width: 25px; height: 25px; }
     .rt-row { min-height: 46px; }
     .rt-body { padding: 6px 8px; gap: 2px; }
     .rt-skel { height: 46px; }
@@ -381,6 +426,8 @@
 
   var SHORTCUT_OPEN = 'abrir-tarefa';
   var SHORTCUT_DONE = 'concluir-tarefa';
+  var SHORTCUT_REORDER = 'reordenar-categoria';
+  var SOURCE_CODES = { all: 0, azure: 1, google: 2 };
   var QUEUE_GAP_MS = 350;
   var OPEN_COOLDOWN_MS = 600;
   var OPTIMISTIC_TIMEOUT_MS = 15000;
@@ -394,6 +441,8 @@
   var pendingDone = Object.create(null);    // seq_id -> { timer }
   var lastOpenAt = Object.create(null);     // seq_id -> timestamp ms
   var collapsedGroups = Object.create(null); // groupKey -> boolean
+  var pendingOrder = null;                  // { order: string[], baseGenMs: number, timer }
+  var dragState = null;                     // active pointer drag state
   var transientBanner = '';
   var queues = Object.create(null);         // shortcutId -> { list: [], timer: null }
 
@@ -402,7 +451,7 @@
   }
 
   function enqueueRun(id, seqId) {
-    if (id !== SHORTCUT_OPEN && id !== SHORTCUT_DONE) return false;
+    if (id !== SHORTCUT_OPEN && id !== SHORTCUT_DONE && id !== SHORTCUT_REORDER) return false;
     if (!isValidSeqId(seqId)) return false;
     var q = queues[id] || (queues[id] = { list: [], timer: null });
     q.list.push(seqId);
@@ -502,6 +551,128 @@
     return '';
   }
 
+  function getServerCategoryOrder(payload) {
+    if (!payload || !payload.category_order || typeof payload.category_order !== 'object') return null;
+    var arr = payload.category_order[WIDGET_CONFIG.source];
+    return Array.isArray(arr) ? arr.map(String) : null;
+  }
+
+  function applyGroupOrder(defaultOrder, grouped, payload) {
+    var saved = pendingOrder ? pendingOrder.order : getServerCategoryOrder(payload);
+    if (!saved || saved.length === 0) return defaultOrder;
+    var ordered = [];
+    var seen = Object.create(null);
+    saved.forEach(function (label) {
+      if (grouped[label] && !seen[label]) {
+        ordered.push(label);
+        seen[label] = true;
+      }
+    });
+    defaultOrder.forEach(function (label) {
+      if (!seen[label]) {
+        ordered.push(label);
+        seen[label] = true;
+      }
+    });
+    return ordered;
+  }
+
+  function encodeReorder(fromIdx, toIdx) {
+    var srcCode = SOURCE_CODES[WIDGET_CONFIG.source];
+    if (srcCode === undefined) return -1;
+    if (fromIdx < 0 || fromIdx > 99 || toIdx < 0 || toIdx > 99) return -1;
+    return srcCode * 10000 + fromIdx * 100 + toIdx;
+  }
+
+  function commitReorder(order, fromIdx, toIdx, payload) {
+    if (fromIdx === toIdx) return;
+    if (fromIdx < 0 || fromIdx >= order.length || toIdx < 0 || toIdx >= order.length) return;
+    var code = encodeReorder(fromIdx, toIdx);
+    if (code < 0) return;
+
+    var next = order.slice();
+    var moved = next.splice(fromIdx, 1)[0];
+    next.splice(toIdx, 0, moved);
+
+    if (pendingOrder && pendingOrder.timer) clearTimeout(pendingOrder.timer);
+    var baseGenMs = (payload && typeof payload.generated_at_ms === 'number' && isFinite(payload.generated_at_ms))
+      ? payload.generated_at_ms
+      : 0;
+    pendingOrder = {
+      order: next,
+      baseGenMs: baseGenMs,
+      timer: setTimeout(function () {
+        pendingOrder = null;
+        renderWidget(lastPushMap);
+      }, OPTIMISTIC_TIMEOUT_MS)
+    };
+    enqueueRun(SHORTCUT_REORDER, code);
+    renderWidget(lastPushMap);
+  }
+
+  function getRowMidY(row) {
+    if (!row || typeof row.getBoundingClientRect !== 'function') return NaN;
+    var rect = row.getBoundingClientRect();
+    if (!rect || typeof rect.top !== 'number' || typeof rect.height !== 'number') return NaN;
+    return rect.top + rect.height / 2;
+  }
+
+  function computeTargetIdx(secRows, fromIdx, clientY) {
+    if (typeof clientY !== 'number' || !isFinite(clientY)) return fromIdx;
+    var originMid = getRowMidY(secRows[fromIdx]);
+    if (!isFinite(originMid)) return fromIdx;
+    if (clientY < originMid) {
+      for (var i = 0; i < fromIdx; i++) {
+        var midBefore = getRowMidY(secRows[i]);
+        if (isFinite(midBefore) && clientY <= midBefore) return i;
+      }
+      return fromIdx;
+    }
+    for (var j = secRows.length - 1; j > fromIdx; j--) {
+      var midAfter = getRowMidY(secRows[j]);
+      if (isFinite(midAfter) && clientY >= midAfter) return j;
+    }
+    return fromIdx;
+  }
+
+  function clearDragVisuals(state) {
+    if (!state) return;
+    state.secRows.forEach(function (r) {
+      r.classList.remove('dragging');
+      r.classList.remove('drop-before');
+      r.classList.remove('drop-after');
+    });
+  }
+
+  function handleDragMove(ev) {
+    if (!dragState) return;
+    if (dragState.pointerId !== undefined && ev && ev.pointerId !== undefined && ev.pointerId !== dragState.pointerId) {
+      return;
+    }
+    var clientY = ev && typeof ev.clientY === 'number' ? ev.clientY : NaN;
+    var targetIdx = computeTargetIdx(dragState.secRows, dragState.fromIdx, clientY);
+    dragState.targetIdx = targetIdx;
+    dragState.secRows.forEach(function (r, i) {
+      r.classList.remove('drop-before');
+      r.classList.remove('drop-after');
+      if (targetIdx < dragState.fromIdx && i === targetIdx) r.classList.add('drop-before');
+      else if (targetIdx > dragState.fromIdx && i === targetIdx) r.classList.add('drop-after');
+    });
+  }
+
+  function finishDrag(commit) {
+    if (!dragState) return;
+    var st = dragState;
+    dragState = null;
+    clearDragVisuals(st);
+    if (st.handle && typeof st.handle.releasePointerCapture === 'function' && st.pointerId !== undefined) {
+      try { st.handle.releasePointerCapture(st.pointerId); } catch (_) {}
+    }
+    if (commit && st.targetIdx !== st.fromIdx) {
+      commitReorder(st.order, st.fromIdx, st.targetIdx, st.payload);
+    }
+  }
+
   function renderTaskRow(item) {
     var seqId = item && item.seq_id;
     var isPending = isValidSeqId(seqId) && !!pendingDone[seqId];
@@ -563,6 +734,7 @@
   }
 
   function renderWidget(pushMap) {
+    if (dragState) finishDrag(false);
     lastPushMap = (pushMap && typeof pushMap === 'object') ? pushMap : {};
     var prevList = typeof root.querySelector === 'function' ? root.querySelector('.rt-list') : null;
     var prevScroll = prevList ? prevList.scrollTop : 0;
@@ -693,21 +865,25 @@
     if (groupMode === 'none') {
       items.forEach(function (item) { list.appendChild(renderTaskRow(item)); });
     } else {
-      var order = [];
+      var defaultOrder = [];
       var grouped = Object.create(null);
       items.forEach(function (item) {
         var label = getGroupLabel(item, groupMode);
         if (!grouped[label]) {
           grouped[label] = [];
-          order.push(label);
+          defaultOrder.push(label);
         }
         grouped[label].push(item);
       });
-      order.forEach(function (label) {
+      var order = applyGroupOrder(defaultOrder, grouped, payload);
+      var secRows = [];
+      order.forEach(function (label, idx) {
         var groupItems = grouped[label];
         var key = groupMode + ':' + label;
         var isCollapsed = !!collapsedGroups[key];
 
+        var secRow = mk('div', 'rt-sec-row');
+        secRows.push(secRow);
         var secBtn = mk('button', 'rt-sec-head');
         secBtn.type = 'button';
         secBtn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
@@ -717,7 +893,57 @@
           collapsedGroups[key] = !collapsedGroups[key];
           renderWidget(lastPushMap);
         });
-        list.appendChild(secBtn);
+        secRow.appendChild(secBtn);
+
+        if (order.length > 1 && groupMode === 'list') {
+          var dragHandle = mk('button', 'rt-sec-drag', '⋮⋮');
+          dragHandle.type = 'button';
+          dragHandle.setAttribute('aria-label', 'Reordenar categoria: ' + label);
+          dragHandle.addEventListener('keydown', function (ev) {
+            if (!ev) return;
+            if (ev.key === 'ArrowUp' && idx > 0) {
+              if (typeof ev.preventDefault === 'function') ev.preventDefault();
+              commitReorder(order, idx, idx - 1, payload);
+            } else if (ev.key === 'ArrowDown' && idx < order.length - 1) {
+              if (typeof ev.preventDefault === 'function') ev.preventDefault();
+              commitReorder(order, idx, idx + 1, payload);
+            }
+          });
+          dragHandle.addEventListener('pointerdown', function (ev) {
+            if (ev && typeof ev.button === 'number' && ev.button !== 0) return;
+            if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+            if (dragState) finishDrag(false);
+            var pid = ev ? ev.pointerId : undefined;
+            if (typeof dragHandle.setPointerCapture === 'function' && pid !== undefined) {
+              try { dragHandle.setPointerCapture(pid); } catch (_) {}
+            }
+            dragState = {
+              pointerId: pid,
+              fromIdx: idx,
+              targetIdx: idx,
+              handle: dragHandle,
+              secRows: secRows,
+              order: order,
+              payload: payload
+            };
+            secRow.classList.add('dragging');
+          });
+          dragHandle.addEventListener('pointermove', handleDragMove);
+          dragHandle.addEventListener('pointerup', function (ev) {
+            if (dragState && dragState.pointerId !== undefined && ev && ev.pointerId !== undefined && ev.pointerId !== dragState.pointerId) return;
+            finishDrag(true);
+          });
+          dragHandle.addEventListener('pointercancel', function (ev) {
+            if (dragState && dragState.pointerId !== undefined && ev && ev.pointerId !== undefined && ev.pointerId !== dragState.pointerId) return;
+            finishDrag(false);
+          });
+          dragHandle.addEventListener('lostpointercapture', function (ev) {
+            if (dragState && dragState.pointerId !== undefined && ev && ev.pointerId !== undefined && ev.pointerId !== dragState.pointerId) return;
+            finishDrag(false);
+          });
+          secRow.appendChild(dragHandle);
+        }
+        list.appendChild(secRow);
 
         if (!isCollapsed) {
           groupItems.forEach(function (item) { list.appendChild(renderTaskRow(item)); });
@@ -740,6 +966,23 @@
   var didInitPush = false;
   function handlePush(pushMap) {
     didInitPush = true;
+    if (pendingOrder) {
+      var hasQueuedReorder = !!(queues[SHORTCUT_REORDER] && queues[SHORTCUT_REORDER].list.length > 0);
+      if (!hasQueuedReorder) {
+        var entry = (pushMap && typeof pushMap === 'object') ? pushMap[PUSH_KEY] : null;
+        var payload = (entry && typeof entry === 'object' && entry.data && typeof entry.data === 'object')
+          ? entry.data
+          : null;
+        var incomingGenMs = (payload && typeof payload.generated_at_ms === 'number' && isFinite(payload.generated_at_ms))
+          ? payload.generated_at_ms
+          : 0;
+        var incomingKey = JSON.stringify(getServerCategoryOrder(payload) || []);
+        if (incomingGenMs > pendingOrder.baseGenMs || incomingKey === JSON.stringify(pendingOrder.order)) {
+          clearTimeout(pendingOrder.timer);
+          pendingOrder = null;
+        }
+      }
+    }
     renderWidget(pushMap);
   }
   if (pb && typeof pb.on === 'function') {
@@ -750,7 +993,7 @@
   }
 
   setInterval(function () {
-    if (lastPushMap && lastPushMap[PUSH_KEY]) renderWidget(lastPushMap);
+    if (!dragState && lastPushMap && lastPushMap[PUSH_KEY]) renderWidget(lastPushMap);
   }, AGE_REFRESH_MS);
 })();
 </script>

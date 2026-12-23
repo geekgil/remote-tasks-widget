@@ -26,5 +26,19 @@
       "max": 999999,
       "step": 1
     }
+  },
+  {
+    "id": "reordenar-categoria",
+    "label": "Reordenar Categoria",
+    "icon": "↕️",
+    "color": "#64748b",
+    "cmd": "/home/SEU_USUARIO/Projects/remote-tasks-widget/.venv/bin/python",
+    "args": "-m phonebox_tasks.cli action reorder {value}",
+    "toggle": false,
+    "value": {
+      "min": 0,
+      "max": 999999,
+      "step": 1
+    }
   }
 ]

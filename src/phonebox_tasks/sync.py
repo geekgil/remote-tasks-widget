@@ -7,7 +7,7 @@ import time
 from typing import Any, Callable
 import urllib.request
 
-from phonebox_tasks.config import AppConfig
+from phonebox_tasks.config import AppConfig, ConfigError, load_config
 from phonebox_tasks.connectors.azure import AzureConnector
 from phonebox_tasks.connectors.base import (
     ConnectorError,
@@ -33,6 +33,16 @@ def _fetch_isolated(
         return [], status, exc.code, exc.summary
     except Exception as exc:
         return [], "error", "cli_error" if source == "azure" else "http_error", sanitize_summary(str(exc))
+
+
+def _fresh_category_order(config: AppConfig) -> dict[str, tuple[str, ...]]:
+    """Recarrega category_order de config.json sob lock, com fallback para config em memória."""
+    if not config.config_path.is_file():
+        return config.category_order
+    try:
+        return load_config(config.config_path).category_order
+    except (ConfigError, OSError):
+        return config.category_order
 
 
 def _auth_notify_message(source: str) -> tuple[str, str]:
@@ -100,10 +110,12 @@ def run_sync(
 
         if not dry_run:
             store.save(state)
+        fresh_category_order = _fresh_category_order(config)
         payload, raw_bytes = build_push_payload(
             state,
             sync_interval_s=config.sync.interval_s,
             max_items=config.sync.max_items,
+            category_order=fresh_category_order,
             now=now,
         )
 
