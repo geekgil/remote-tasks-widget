@@ -58,7 +58,7 @@ class AzureConnector:
         where = " AND ".join(clauses)
         return (
             "SELECT [System.Id], [System.Title], [System.State], "
-            "[System.WorkItemType], [System.TeamProject] "
+            "[System.WorkItemType], [System.TeamProject], [System.Parent] "
             f"FROM WorkItems WHERE {where} "
             "ORDER BY [System.ChangedDate] DESC"
         )
@@ -111,6 +111,41 @@ class AzureConnector:
             return f"{org_base}/{encoded_project}/_workitems/edit/{wi_id}"
         return f"{org_base}/_workitems/edit/{wi_id}"
 
+    def _resolve_parent_titles(self, parent_ids: set[int]) -> dict[int, str]:
+        """Resolve títulos dos work items pais em uma única chamada em lote (best-effort)."""
+        if not parent_ids:
+            return {}
+        ids_csv = ", ".join(str(pid) for pid in sorted(parent_ids))
+        wiql = f"SELECT [System.Id], [System.Title] FROM WorkItems WHERE [System.Id] IN ({ids_csv})"
+        cmd = self._build_command(wiql)
+        try:
+            res = self._runner(
+                cmd,
+                shell=False,
+                capture_output=True,
+                text=True,
+                timeout=QUERY_TIMEOUT_S,
+            )
+            if res.returncode != 0:
+                return {}
+            raw = json.loads(res.stdout or "[]")
+        except (subprocess.TimeoutExpired, OSError, json.JSONDecodeError):
+            return {}
+        if not isinstance(raw, list):
+            return {}
+        titles: dict[int, str] = {}
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            fields = item.get("fields") or {}
+            if not isinstance(fields, dict):
+                continue
+            pid = item.get("id") or fields.get("System.Id")
+            title = str(fields.get("System.Title") or "").strip()
+            if isinstance(pid, int) and not isinstance(pid, bool) and title:
+                titles[pid] = title
+        return titles
+
     def fetch(self) -> list[FetchedTask]:
         cmd = self._build_command(self._build_wiql())
         try:
@@ -141,7 +176,8 @@ class AzureConnector:
             raise ConnectorError("invalid_payload", "Resposta inesperada do az boards (não é lista)")
 
         allowed_types = {t.strip().lower() for t in self._config.include_work_item_types}
-        tasks: list[FetchedTask] = []
+        filtered: list[tuple[dict[str, Any], dict[str, Any], str, str, str, int | None]] = []
+        parent_ids: set[int] = set()
         for item in raw_items:
             if not isinstance(item, dict):
                 continue
@@ -159,9 +195,20 @@ class AzureConnector:
             if self._is_terminal(wit, state):
                 continue
 
+            raw_parent = fields.get("System.Parent")
+            parent_id: int | None = None
+            if isinstance(raw_parent, int) and not isinstance(raw_parent, bool) and raw_parent > 0:
+                parent_id = raw_parent
+                parent_ids.add(parent_id)
+            filtered.append((item, fields, wi_id_str, wit, state, parent_id))
+
+        parent_titles = self._resolve_parent_titles(parent_ids)
+        tasks: list[FetchedTask] = []
+        for item, fields, wi_id_str, wit, state, parent_id in filtered:
             project = str(fields.get("System.TeamProject") or "")
             title = str(fields.get("System.Title") or "Sem título")
             subtitle = f"Azure #{wi_id_str} · {state}" if state else f"Azure #{wi_id_str}"
+            parent_title = parent_titles.get(parent_id) if parent_id is not None else None
             tasks.append(
                 FetchedTask(
                     source="azure",
@@ -170,7 +217,8 @@ class AzureConnector:
                     title=title,
                     subtitle=subtitle,
                     url=self._build_item_url(project, wi_id_str, item),
-                    group=wit or None,
+                    group=parent_title or wit or None,
+                    list_title=parent_title,
                     work_item_type=wit or None,
                     state=state or None,
                 )

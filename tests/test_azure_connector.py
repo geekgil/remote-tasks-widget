@@ -152,3 +152,59 @@ def test_azure_url_fallback_preserves_dev_azure_org_and_projects_filter() -> Non
     assert captured_cmds[0][captured_cmds[0].index("--project") + 1] == ""
     wiql = captured_cmds[0][captured_cmds[0].index("--wiql") + 1]
     assert "[System.TeamProject] IN ('Projeto A', 'Projeto B')" in wiql
+
+
+def test_azure_fetch_resolves_parent_titles_in_single_batch() -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+        if len(calls) == 1:
+            return subprocess.CompletedProcess(
+                args=cmd,
+                returncode=0,
+                stdout=json.dumps(
+                    [
+                        {
+                            "id": 201,
+                            "fields": {
+                                "System.Id": 201,
+                                "System.Title": "Subtarefa 1",
+                                "System.State": "Active",
+                                "System.WorkItemType": "Task",
+                                "System.TeamProject": "Meu Projeto",
+                                "System.Parent": 100,
+                            },
+                        },
+                        {
+                            "id": 202,
+                            "fields": {
+                                "System.Id": 202,
+                                "System.Title": "Subtarefa 2",
+                                "System.State": "Active",
+                                "System.WorkItemType": "Task",
+                                "System.TeamProject": "Meu Projeto",
+                                "System.Parent": 100,
+                            },
+                        },
+                    ]
+                ),
+                stderr="",
+            )
+        return subprocess.CompletedProcess(
+            args=cmd,
+            returncode=0,
+            stdout=json.dumps(
+                [{"id": 100, "fields": {"System.Id": 100, "System.Title": "Fase 2 - Desenvolvimento"}}]
+            ),
+            stderr="",
+        )
+
+    cfg = AzureConfig(org_url="https://sua-org.visualstudio.com", include_work_item_types=("Task",))
+    tasks = AzureConnector(cfg, runner=fake_run).fetch()
+
+    assert len(calls) == 2  # 1 query principal + 1 lote único para todos os pais
+    assert len(tasks) == 2
+    assert tasks[0].group == "Fase 2 - Desenvolvimento"
+    assert tasks[0].list_title == "Fase 2 - Desenvolvimento"
+    assert tasks[1].list_title == "Fase 2 - Desenvolvimento"
