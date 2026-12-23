@@ -595,6 +595,7 @@
     next.splice(toIdx, 0, moved);
 
     if (pendingOrder && pendingOrder.timer) clearTimeout(pendingOrder.timer);
+    transientBanner = '';
     var baseGenMs = (payload && typeof payload.generated_at_ms === 'number' && isFinite(payload.generated_at_ms))
       ? payload.generated_at_ms
       : 0;
@@ -603,6 +604,7 @@
       baseGenMs: baseGenMs,
       timer: setTimeout(function () {
         pendingOrder = null;
+        transientBanner = 'Sem confirmação para reordenar — verifique o shortcut reordenar-categoria.';
         renderWidget(lastPushMap);
       }, OPTIMISTIC_TIMEOUT_MS)
     };

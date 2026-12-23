@@ -831,9 +831,12 @@ test('R2 e R5: soltar na mesma posição, pointercancel, teclado e categoria ún
   assert.equal(runCalls.length, 1);
   assert.deepEqual(runCalls[0], { id: 'reordenar-categoria', val: 10100, at: now });
 
-  // Timeout otimista reverte se nenhum push atualizado chegar em 15s
+  // Timeout otimista reverte se nenhum push atualizado chegar em 15s e mostra banner
   clock.advance(15_000);
   assert.deepEqual(labels(), ['▾ Entrega A', '▾ Entrega B']);
+  assert.match(byClass(root, 'rt-banner')[0].textContent, /reordenar-categoria/);
+  byClass(root, 'rt-banner')[0].click();
+  assert.equal(byClass(root, 'rt-banner').length, 0);
 
   // R5: Com apenas 1 categoria, handle ⋮⋮ não é renderizado
   push({
