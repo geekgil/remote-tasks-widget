@@ -37,5 +37,6 @@ Local-first Linux bridge and PhoneBox Custom HTML widget unifying Azure DevOps a
 - Always pass `--detect false` to `az boards` commands and parse `stdout` only; `az` prints auto-detect warnings to `stderr` outside ADO git repos.
 - `pytest`'s `tmp_path` lives under `/tmp` and is rejected by `config.load_config` (`INV-7`); use a temp dir under `XDG_RUNTIME_DIR` or `~/.cache` for valid config tests.
 - In `src/phonebox_tasks/log_utils.py`, run `_AUTH_HEADER_RE` before `_BEARER_RE` and handle quoted values with spaces/commas separately from unquoted values.
+- In `systemd/phonebox-tasks-sync.timer`, use `OnActiveSec=15s` (never `OnBootSec=`); `systemd --user` starts on login (often >30s after boot), which leaves `OnBootSec=` elapsed without firing and stalls `OnUnitActiveSec=2min` in `active (elapsed)` (`Trigger: n/a`).
 
 <!-- /bmad:context -->
