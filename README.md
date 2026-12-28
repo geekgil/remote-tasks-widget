@@ -31,12 +31,14 @@ cd remote-tasks-widget
 ./scripts/install.sh
 ```
 
-O instalador é **idempotente**:
-- cria `.venv` (via `uv sync`, com fallback para `venv` + `pip`);
+O instalador é **idempotente** e aceita flags (`./scripts/install.sh --help`):
+- cria/atualiza `.venv` (via `uv sync`, com fallback para `python3 -m venv` + `pip`);
 - cria `~/.config/phonebox-tasks/` e `~/.local/state/phonebox-tasks/` com permissão `0700`;
 - copia [config/config.example.json](config/config.example.json) para `~/.config/phonebox-tasks/config.json` (`0600`) **apenas se ainda não existir** (nunca sobrescreve `config.json` ou `token.json`);
 - instala as units `systemd --user` em `~/.config/systemd/user/`;
-- executa `phonebox-tasks doctor`.
+- faz *upsert* seguro (backup `.bak` + modo `0600`) dos 3 shortcuts (`abrir-tarefa`, `concluir-tarefa`, `reordenar-categoria`) em `~/.config/PhoneBox/config.json` e reinicia `phonebox.service` se houver mudança (pule com `--no-shortcuts`);
+- ativa/reinicia automaticamente `phonebox-tasks-sync.timer` quando `config.json` já estiver configurado (ou force com `--enable` / pule com `--no-enable`);
+- executa `phonebox-tasks doctor` e mostra os próximos passos.
 
 ---
 
@@ -87,12 +89,14 @@ az login
 
 ### 3. Configurar os shortcuts no PhoneBox (`~/.config/PhoneBox/config.json`)
 
+O `./scripts/install.sh` já adiciona/atualiza automaticamente os 3 shortcuts abaixo (preservando demais shortcuts e chaves, com backup em `config.json.bak` e modo `0600`) e reinicia o `phonebox.service`. Use `--no-shortcuts` se preferir editar manualmente:
+
 > [!IMPORTANT]
 > **Detalhes reais do PhoneBox (evitam horas de debug):**
-> 1. O campo `Id` de shortcuts é **somente leitura** na UI web e o PhoneBox slugifica caracteres com hífen (`-`), nunca underscore (`_`). Os IDs precisam ser exatamente **`abrir-tarefa`** e **`concluir-tarefa`**.
+> 1. O campo `Id` de shortcuts é **somente leitura** na UI web e o PhoneBox slugifica caracteres com hífen (`-`), nunca underscore (`_`). Os IDs precisam ser exatamente **`abrir-tarefa`**, **`concluir-tarefa`** e **`reordenar-categoria`**.
 > 2. Com parâmetro numérico `value`, o PhoneBox executa **sem shell** (`UseShellExecute = false`): **`cmd` e `args` devem ficar separados** e `{value}` precisa ser um token isolado **sem aspas**.
 
-Adicione os dois objetos de [config/phonebox-shortcuts.example.json](config/phonebox-shortcuts.example.json) ao array `"shortcuts"` do `~/.config/PhoneBox/config.json`, ajustando `"cmd"` para o caminho absoluto impresso pelo `install.sh` (ex.: `/home/SEU_USUARIO/.../remote-tasks-widget/.venv/bin/python`), e reinicie o serviço do PhoneBox (`systemctl --user restart phonebox.service`).
+Caso configure manualmente, adicione os objetos de [config/phonebox-shortcuts.example.json](config/phonebox-shortcuts.example.json) ao array `"shortcuts"` do `~/.config/PhoneBox/config.json`, ajustando `"cmd"` para o caminho absoluto do `.venv/bin/python`, e reinicie o serviço do PhoneBox (`systemctl --user restart phonebox.service`).
 
 ### 4. Colar o widget **Custom HTML** no painel do PhoneBox
 
@@ -128,6 +132,24 @@ XDG_CONFIG_HOME=/home/SEU_USUARIO/.config
 XDG_STATE_HOME=/home/SEU_USUARIO/.local/state
 */2 * * * * /home/SEU_USUARIO/Projects/remote-tasks-widget/.venv/bin/python -m phonebox_tasks.cli sync >/dev/null 2>&1
 ```
+
+---
+
+## Desinstalação
+
+```bash
+# Modo interativo seguro: desativa/remove units systemd, os 3 shortcuts do PhoneBox e estado/logs;
+# em terminal interativo, pergunta se também deseja apagar config/credenciais e .venv
+./scripts/uninstall.sh
+
+# Remove tudo sem perguntas (inclui ~/.config/phonebox-tasks e .venv)
+./scripts/uninstall.sh --purge --yes
+
+# Preserva os shortcuts no ~/.config/PhoneBox/config.json
+./scripts/uninstall.sh --no-shortcuts
+```
+
+O desinstalador funciona mesmo se `.venv` ou `systemd --user` não estiverem presentes. Por fim, remova o card **Custom HTML** manualmente em `http://127.0.0.1:8765/` → **Layout**.
 
 ---
 
