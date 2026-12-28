@@ -82,7 +82,7 @@ def test_systemd_templates_have_required_directives() -> None:
     assert "TimeoutStartSec=45s" in service
     assert "__VENV_PYTHON__" in service
 
-    assert "OnBootSec=30s" in timer
+    assert "OnActiveSec=15s" in timer
     assert "OnUnitActiveSec=2min" in timer
     assert "Persistent=true" in timer
     assert "AccuracySec=15s" in timer
