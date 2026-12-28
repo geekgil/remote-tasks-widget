@@ -168,6 +168,7 @@ def reconcile_source(
             "url": task.url,
             "group": task.group,
             "list_title": task.list_title,
+            "project": task.project,
             "tasklist_id": task.tasklist_id,
             "work_item_type": task.work_item_type,
             "state": task.state,

@@ -54,6 +54,7 @@ class FetchedTask:
     tasklist_id: str | None = None
     work_item_type: str | None = None
     state: str | None = None
+    project: str | None = None
 
 
 @dataclass(frozen=True)

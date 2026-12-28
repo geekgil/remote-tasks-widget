@@ -214,3 +214,44 @@ def test_payload_includes_truncated_category_order_and_resolves_labels() -> None
     resolved = resolve_category_labels(st, "google", 50, cat_order)
     assert resolved == ["B", payload["category_order"]["google"][1], "A"]
     assert resolve_category_labels(st, "azure", 50, cat_order) == ["Deliverable 1"]
+
+
+def test_payload_includes_truncated_project_and_omits_when_none() -> None:
+    st = empty_state()
+    long_proj = "Projeto " + ("Z" * 60)
+    reconcile_source(
+        st,
+        "azure",
+        [
+            FetchedTask(
+                "azure",
+                "Equipe",
+                "a1",
+                "Task 1",
+                "Azure #a1 · Active",
+                "https://dev.azure.com/org/Equipe/_workitems/edit/1",
+                group="Fase 1",
+                list_title="Fase 1",
+                project=long_proj,
+            ),
+        ],
+        "ok",
+        now=1000.0,
+    )
+    reconcile_source(
+        st,
+        "google",
+        [
+            FetchedTask("google", "L1", "g1", "G1", "Pessoal", "https://tasks.google.com/", "Pessoal", "Pessoal", "L1"),
+        ],
+        "ok",
+        now=1000.0,
+    )
+
+    payload, _ = build_push_payload(st, sync_interval_s=120, max_items=50, now=1000.0)
+    by_src = {it["source"]: it for it in payload["items"]}
+    assert "project" in by_src["azure"]
+    assert len(by_src["azure"]["project"]) <= MAX_GROUP_CHARS
+    assert by_src["azure"]["project"].endswith("…")
+    assert "project" not in by_src["google"]
+    assert payload["truncated"] is True

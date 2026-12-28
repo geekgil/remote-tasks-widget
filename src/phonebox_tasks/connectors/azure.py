@@ -111,12 +111,15 @@ class AzureConnector:
             return f"{org_base}/{encoded_project}/_workitems/edit/{wi_id}"
         return f"{org_base}/_workitems/edit/{wi_id}"
 
-    def _resolve_parent_titles(self, parent_ids: set[int]) -> dict[int, str]:
-        """Resolve títulos dos work items pais em uma única chamada em lote (best-effort)."""
-        if not parent_ids:
+    def _query_work_item_nodes(self, item_ids: set[int]) -> dict[int, tuple[str, int | None]]:
+        """Consulta título e System.Parent de um lote de work items (best-effort)."""
+        if not item_ids:
             return {}
-        ids_csv = ", ".join(str(pid) for pid in sorted(parent_ids))
-        wiql = f"SELECT [System.Id], [System.Title] FROM WorkItems WHERE [System.Id] IN ({ids_csv})"
+        ids_csv = ", ".join(str(wid) for wid in sorted(item_ids))
+        wiql = (
+            "SELECT [System.Id], [System.Title], [System.Parent] "
+            f"FROM WorkItems WHERE [System.Id] IN ({ids_csv})"
+        )
         cmd = self._build_command(wiql)
         try:
             res = self._runner(
@@ -133,18 +136,42 @@ class AzureConnector:
             return {}
         if not isinstance(raw, list):
             return {}
-        titles: dict[int, str] = {}
+        nodes: dict[int, tuple[str, int | None]] = {}
         for item in raw:
             if not isinstance(item, dict):
                 continue
             fields = item.get("fields") or {}
             if not isinstance(fields, dict):
                 continue
-            pid = item.get("id") or fields.get("System.Id")
+            wid = item.get("id") or fields.get("System.Id")
             title = str(fields.get("System.Title") or "").strip()
-            if isinstance(pid, int) and not isinstance(pid, bool) and title:
-                titles[pid] = title
-        return titles
+            raw_parent = fields.get("System.Parent")
+            parent_id: int | None = (
+                raw_parent
+                if isinstance(raw_parent, int) and not isinstance(raw_parent, bool) and raw_parent > 0
+                else None
+            )
+            if isinstance(wid, int) and not isinstance(wid, bool):
+                nodes[wid] = (title, parent_id)
+        return nodes
+
+    def _resolve_ancestors(self, parent_ids: set[int]) -> tuple[dict[int, str], dict[int, str]]:
+        """Resolve títulos dos pais (fase) e avós (projeto/iniciativa) em até 2 lotes."""
+        parent_nodes = self._query_work_item_nodes(parent_ids)
+        parent_titles: dict[int, str] = {
+            pid: title for pid, (title, _) in parent_nodes.items() if title
+        }
+        grandparent_ids: set[int] = {
+            gpid for _, (_, gpid) in parent_nodes.items() if gpid is not None
+        }
+        grandparent_nodes = self._query_work_item_nodes(grandparent_ids)
+        project_by_parent: dict[int, str] = {}
+        for pid, (_, gpid) in parent_nodes.items():
+            if gpid is not None and gpid in grandparent_nodes:
+                gp_title = grandparent_nodes[gpid][0]
+                if gp_title:
+                    project_by_parent[pid] = gp_title
+        return parent_titles, project_by_parent
 
     def fetch(self) -> list[FetchedTask]:
         cmd = self._build_command(self._build_wiql())
@@ -202,23 +229,27 @@ class AzureConnector:
                 parent_ids.add(parent_id)
             filtered.append((item, fields, wi_id_str, wit, state, parent_id))
 
-        parent_titles = self._resolve_parent_titles(parent_ids)
+        parent_titles, project_by_parent = self._resolve_ancestors(parent_ids)
         tasks: list[FetchedTask] = []
         for item, fields, wi_id_str, wit, state, parent_id in filtered:
-            project = str(fields.get("System.TeamProject") or "")
+            team_project = str(fields.get("System.TeamProject") or "")
             title = str(fields.get("System.Title") or "Sem título")
             subtitle = f"Azure #{wi_id_str} · {state}" if state else f"Azure #{wi_id_str}"
             parent_title = parent_titles.get(parent_id) if parent_id is not None else None
+            project_label = (
+                project_by_parent.get(parent_id) if parent_id is not None else None
+            ) or (team_project or None)
             tasks.append(
                 FetchedTask(
                     source="azure",
-                    source_scope=project or "default",
+                    source_scope=team_project or "default",
                     real_id=wi_id_str,
                     title=title,
                     subtitle=subtitle,
-                    url=self._build_item_url(project, wi_id_str, item),
+                    url=self._build_item_url(team_project, wi_id_str, item),
                     group=parent_title or wit or None,
                     list_title=parent_title,
+                    project=project_label,
                     work_item_type=wit or None,
                     state=state or None,
                 )

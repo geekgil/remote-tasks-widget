@@ -66,6 +66,13 @@ class FakeElement {
     this._textContent = '';
     this._rect = { top: 0, height: 28 };
     this.capturedPointerId = null;
+    this.scrollTop = 0;
+    this.scrollLeft = 0;
+    this.clientWidth = 300;
+  }
+  scrollTo(opts) {
+    if (opts && typeof opts.left === 'number') this.scrollLeft = opts.left;
+    if (opts && typeof opts.top === 'number') this.scrollTop = opts.top;
   }
   getBoundingClientRect() {
     return this._rect;
@@ -135,6 +142,13 @@ class FakeElement {
       return findAll(this, (el) => el !== this && el.classList.contains(cls))[0] || null;
     }
     return null;
+  }
+  querySelectorAll(selector) {
+    if (selector && selector.startsWith('.')) {
+      const cls = selector.slice(1);
+      return findAll(this, (el) => el !== this && el.classList.contains(cls));
+    }
+    return [];
   }
 }
 
@@ -910,4 +924,125 @@ test('rollback push com generated_at_ms mais novo limpa pendingOrder e lostpoint
     }),
   });
   assert.deepEqual(labels(), ['▾ Estudos', '▾ Pessoal', '▾ Casa']);
+});
+
+test('widget_azure oculta barra de projetos quando há apenas 1 projeto ativo e widget_google nunca exibe', () => {
+  const now = 1_700_000_000_000;
+  const singleProj = makePayload(now, {
+    items: [
+      { seq_id: 1, source: 'azure', project: 'Projeto Alpha', list_title: 'Fase 1', group: 'Fase 1', title: 'T1', subtitle: 'Azure #1 · Active' },
+      { seq_id: 2, source: 'azure', project: 'Projeto Alpha', list_title: 'Fase 2', group: 'Fase 2', title: 'T2', subtitle: 'Azure #2 · Active' },
+    ],
+  });
+  const az = mountWidget('widget_azure.html', { initialPush: singleProj, startMs: now });
+  assert.equal(byClass(az.root, 'rt-tabs').length, 0);
+  assert.equal(byClass(az.root, 'rt-pager').length, 0);
+  assert.equal(byClass(az.root, 'rt-row').length, 2);
+
+  const googlePayload = makePayload(now, {
+    items: [
+      { seq_id: 10, source: 'google', project: 'Proj A', list_title: 'Lista 1', group: 'Lista 1', title: 'G1', subtitle: 'Lista 1' },
+      { seq_id: 11, source: 'google', project: 'Proj B', list_title: 'Lista 2', group: 'Lista 2', title: 'G2', subtitle: 'Lista 2' },
+    ],
+  });
+  const gg = mountWidget('widget_google.html', { initialPush: googlePayload, startMs: now });
+  assert.equal(byClass(gg.root, 'rt-tabs').length, 0);
+  assert.equal(byClass(gg.root, 'rt-pager').length, 0);
+});
+
+test('widget_azure separa projetos em abas com Todos à direita, swipe sincronizado, collapse isolado e reorder global', () => {
+  const style = extractStyle(readWidget('widget_azure.html'));
+  assert.match(style, /\.rt-pager\s+\.rt-list\s*\{[^}]*touch-action:\s*pan-x\s+pan-y/);
+  assert.match(style, /\.rt-pager\.dragging-lock\s+\.rt-list\s*\{[^}]*touch-action:\s*none/);
+
+  const now = 1_700_000_000_000;
+  const items = [
+    { seq_id: 1, source: 'azure', project: 'Projeto Alpha', list_title: 'Fase 1', group: 'Fase 1', title: 'Alpha F1', subtitle: 'Azure #1 · Active' },
+    { seq_id: 2, source: 'azure', project: 'Projeto Alpha', list_title: 'Fase 2', group: 'Fase 2', title: 'Alpha F2', subtitle: 'Azure #2 · Active' },
+    { seq_id: 3, source: 'azure', project: 'Projeto Beta', list_title: 'Fase 2', group: 'Fase 2', title: 'Beta F2', subtitle: 'Azure #3 · Active' },
+    { seq_id: 4, source: 'azure', project: 'Projeto Beta', list_title: 'Fase 3', group: 'Fase 3', title: 'Beta F3', subtitle: 'Azure #4 · Active' },
+  ];
+
+  const { root, push, clock, runCalls } = mountWidget('widget_azure.html', {
+    initialPush: makePayload(now, { items }),
+    startMs: now,
+  });
+
+  // Abas na ordem de aparição com Todos no final à direita
+  const tabs = byClass(root, 'rt-tab');
+  assert.deepEqual(
+    tabs.map((t) => t.textContent),
+    ['Projeto Alpha2', 'Projeto Beta2', 'Todos4']
+  );
+  assert.equal(tabs[0].classList.contains('active'), true);
+  assert.equal(tabs[0].getAttribute('aria-selected'), 'true');
+
+  const pages = byClass(root, 'rt-page');
+  assert.equal(pages.length, 3);
+
+  // Fase 2 de Alpha e Beta ficam isoladas nas respectivas páginas
+  assert.deepEqual(
+    byClass(pages[0], 'rt-item-title').map((e) => e.textContent),
+    ['Alpha F1', 'Alpha F2']
+  );
+  assert.deepEqual(
+    byClass(pages[1], 'rt-item-title').map((e) => e.textContent),
+    ['Beta F2', 'Beta F3']
+  );
+  // Aba Todos prefixa o subtítulo com o nome do projeto
+  assert.equal(byClass(pages[2], 'rt-sub')[0].textContent, 'Projeto Alpha · Azure #1 · Active');
+
+  // Clique na pill Projeto Beta ativa a aba e rola o pager horizontalmente
+  const pager = byClass(root, 'rt-pager')[0];
+  tabs[1].click();
+  assert.equal(tabs[1].classList.contains('active'), true);
+  assert.equal(tabs[0].classList.contains('active'), false);
+  assert.equal(pager.scrollLeft, 300);
+
+  // Swipe horizontal (scroll para página 2 = Todos) sincroniza a pill após debounce
+  clock.advance(400);
+  pager.scrollLeft = 600;
+  pager.dispatch('scroll');
+  clock.advance(70);
+  assert.equal(tabs[2].classList.contains('active'), true);
+  assert.equal(tabs[2].getAttribute('aria-selected'), 'true');
+
+  // Collapse de Fase 2 em Projeto Alpha não colapsa Fase 2 em Projeto Beta
+  const alphaFase2Btn = byClass(pages[0], 'rt-sec-head')[1];
+  alphaFase2Btn.click();
+  const pagesAfterCollapse = byClass(root, 'rt-page');
+  assert.deepEqual(
+    byClass(pagesAfterCollapse[0], 'rt-item-title').map((e) => e.textContent),
+    ['Alpha F1']
+  );
+  assert.deepEqual(
+    byClass(pagesAfterCollapse[1], 'rt-item-title').map((e) => e.textContent),
+    ['Beta F2', 'Beta F3']
+  );
+  // Aba ativa (Todos) preservada após re-render
+  assert.equal(byClass(root, 'rt-tab')[2].classList.contains('active'), true);
+
+  // Drag-reorder em Projeto Beta trava o pager durante o arraste e envia índices globais
+  // Global order: ['Fase 1', 'Fase 2', 'Fase 3'] -> mover Fase 3 (idx 2) acima de Fase 2 (idx 1) = 10201
+  const betaPage = pagesAfterCollapse[1];
+  const betaHandles = byClass(betaPage, 'rt-sec-drag');
+  const pager2 = byClass(root, 'rt-pager')[0];
+  betaHandles[1].dispatch('pointerdown', { pointerId: 5, button: 0, clientY: 114 });
+  assert.equal(pager2.classList.contains('dragging-lock'), true);
+  betaHandles[1].dispatch('pointercancel', { pointerId: 5 });
+  assert.equal(pager2.classList.contains('dragging-lock'), false);
+
+  betaHandles[1].dispatch('keydown', { key: 'ArrowUp' });
+  assert.equal(runCalls.length, 1);
+  assert.equal(runCalls[0].id, 'reordenar-categoria');
+  assert.equal(runCalls[0].val, 10201);
+
+  // Se todos os itens de Projeto Beta forem concluídos, volta para 1 projeto e oculta as abas
+  push({
+    minhas_tarefas: makePayload(now + 1000, {
+      items: items.slice(0, 2),
+    }),
+  });
+  assert.equal(byClass(root, 'rt-tabs').length, 0);
+  assert.equal(byClass(root, 'rt-pager').length, 0);
 });

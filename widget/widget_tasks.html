@@ -130,6 +130,87 @@
   }
   .rt-banner.dismissible:focus-visible { outline: 2px solid var(--rt-az); outline-offset: -2px; }
 
+  .rt-tabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x;
+    flex-shrink: 0;
+    padding: 1px 0 2px;
+    scrollbar-width: none;
+  }
+  .rt-tabs::-webkit-scrollbar { display: none; }
+  .rt-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 9px;
+    border-radius: 9999px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--rt-text-sec);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+  .rt-tab:active { background: rgba(255, 255, 255, 0.08); }
+  .rt-tab:focus-visible { outline: 2px solid var(--rt-az); outline-offset: -2px; }
+  .rt-tab.active {
+    background: rgba(96, 165, 250, 0.16);
+    border-color: rgba(96, 165, 250, 0.45);
+    color: var(--rt-az);
+  }
+  .rt-tab-name {
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rt-tab-count {
+    font-variant-numeric: tabular-nums;
+    font-size: 10px;
+    font-weight: 700;
+    opacity: 0.8;
+  }
+  .rt-pager {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    touch-action: pan-x pan-y;
+  }
+  .rt-pager::-webkit-scrollbar { display: none; }
+  .rt-pager.dragging-lock {
+    overflow-x: hidden;
+    touch-action: none;
+  }
+  .rt-page {
+    flex: 0 0 100%;
+    width: 100%;
+    min-width: 100%;
+    height: 100%;
+    min-height: 0;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    display: flex;
+    flex-direction: column;
+  }
+
   .rt-list {
     flex: 1;
     min-height: 0;
@@ -144,6 +225,12 @@
     padding-right: 2px;
     scrollbar-width: thin;
     scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  }
+  .rt-pager .rt-list {
+    touch-action: pan-x pan-y;
+  }
+  .rt-pager.dragging-lock .rt-list {
+    touch-action: none;
   }
   .rt-sec-row {
     display: flex;
@@ -398,6 +485,7 @@
   @media (max-height: 360px) {
     .rt-root { padding: 6px 8px; gap: 6px; }
     .rt-header { min-height: 24px; padding-bottom: 4px; }
+    .rt-tab { height: 23px; padding: 0 8px; font-size: 10.5px; }
     .rt-list { gap: 4px; }
     .rt-sec-head { height: 25px; min-height: 25px; }
     .rt-sec-drag { width: 25px; min-width: 25px; height: 25px; }
@@ -406,7 +494,7 @@
     .rt-skel { height: 46px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .rt-row, .rt-box { transition: none; }
+    .rt-row, .rt-box, .rt-tab { transition: none; }
   }
 </style>
 
@@ -419,9 +507,10 @@
   // O widget Custom HTML (type: "html") não possui opção "Push key" na UI do PhoneBox.
   var PUSH_KEY = 'minhas_tarefas';
   var WIDGET_CONFIG = {
-    source: 'all',    // 'all' | 'azure' | 'google'
-    groupBy: 'auto',  // 'auto' | 'list' | 'type' | 'none'
-    title: 'auto'     // 'auto' ou string personalizada
+    source: 'all',           // 'all' | 'azure' | 'google'
+    groupBy: 'auto',         // 'auto' | 'list' | 'type' | 'none'
+    splitByProject: 'auto',  // 'auto' | 'never'
+    title: 'auto'            // 'auto' ou string personalizada
   };
 
   var SHORTCUT_OPEN = 'abrir-tarefa';
@@ -441,6 +530,10 @@
   var pendingDone = Object.create(null);    // seq_id -> { timer }
   var lastOpenAt = Object.create(null);     // seq_id -> timestamp ms
   var collapsedGroups = Object.create(null); // groupKey -> boolean
+  var activeProjectKey = null;              // active tab key when splitByProject is active
+  var scrollTopByTab = Object.create(null); // tabKey -> scrollTop
+  var pagerScrollTimer = null;
+  var ignorePagerScrollUntil = 0;
   var pendingOrder = null;                  // { order: string[], baseGenMs: number, timer }
   var dragState = null;                     // active pointer drag state
   var transientBanner = '';
@@ -662,20 +755,73 @@
     });
   }
 
+  function resolveProjectTabs(items) {
+    if (WIDGET_CONFIG.splitByProject === 'never') return null;
+    if (WIDGET_CONFIG.splitByProject !== 'always' && WIDGET_CONFIG.source !== 'azure') return null;
+    var projectOrder = [];
+    var byProject = Object.create(null);
+    var unassigned = [];
+    items.forEach(function (item) {
+      var proj = (item && item.project) ? String(item.project).trim() : '';
+      if (!proj) {
+        unassigned.push(item);
+        return;
+      }
+      if (!byProject[proj]) {
+        byProject[proj] = [];
+        projectOrder.push(proj);
+      }
+      byProject[proj].push(item);
+    });
+    if (projectOrder.length < 2) return null;
+    var tabs = projectOrder.map(function (proj) {
+      return { key: proj, label: proj, items: byProject[proj] };
+    });
+    if (unassigned.length > 0) {
+      tabs.push({ key: '__none__', label: 'Sem projeto', items: unassigned });
+    }
+    tabs.push({ key: '__all__', label: 'Todos', items: items });
+    return tabs;
+  }
+
+  function buildGlobalCategoryOrder(items, groupMode, payload) {
+    if (groupMode === 'none') return [];
+    var defaultOrder = [];
+    var grouped = Object.create(null);
+    items.forEach(function (item) {
+      var label = getGroupLabel(item, groupMode);
+      if (!grouped[label]) {
+        grouped[label] = true;
+        defaultOrder.push(label);
+      }
+    });
+    return applyGroupOrder(defaultOrder, grouped, payload);
+  }
+
   function finishDrag(commit) {
     if (!dragState) return;
     var st = dragState;
     dragState = null;
     clearDragVisuals(st);
+    if (st.pagerEl && st.pagerEl.classList) {
+      st.pagerEl.classList.remove('dragging-lock');
+    }
     if (st.handle && typeof st.handle.releasePointerCapture === 'function' && st.pointerId !== undefined) {
       try { st.handle.releasePointerCapture(st.pointerId); } catch (_) {}
     }
     if (commit && st.targetIdx !== st.fromIdx) {
-      commitReorder(st.order, st.fromIdx, st.targetIdx, st.payload);
+      var fromLabel = st.order[st.fromIdx];
+      var toLabel = st.order[st.targetIdx];
+      var gOrder = st.globalOrder || st.order;
+      var gFrom = gOrder.indexOf(fromLabel);
+      var gTo = gOrder.indexOf(toLabel);
+      if (gFrom >= 0 && gTo >= 0 && gFrom !== gTo) {
+        commitReorder(gOrder, gFrom, gTo, st.payload);
+      }
     }
   }
 
-  function renderTaskRow(item) {
+  function renderTaskRow(item, showProjectInSub) {
     var seqId = item && item.seq_id;
     var isPending = isValidSeqId(seqId) && !!pendingDone[seqId];
     var titleText = String((item && item.title) || 'Sem título');
@@ -718,6 +864,9 @@
       meta.appendChild(badge);
     }
     var subText = (item && (item.subtitle || item.list_title)) || (isAzure ? 'Trabalho' : 'Pessoal');
+    if (showProjectInSub && item && item.project) {
+      subText = String(item.project) + ' · ' + subText;
+    }
     meta.appendChild(mk('span', 'rt-sub', subText));
     bodyBtn.appendChild(meta);
 
@@ -735,11 +884,128 @@
     return row;
   }
 
+  function renderItemsList(tabItems, groupMode, payload, tabKey, globalOrder, pagerEl, showProjectInSub) {
+    var list = mk('div', 'rt-list');
+    list.setAttribute('data-tab-key', tabKey || '__single__');
+    if (groupMode === 'none') {
+      tabItems.forEach(function (item) { list.appendChild(renderTaskRow(item, showProjectInSub)); });
+      return list;
+    }
+
+    var defaultOrder = [];
+    var grouped = Object.create(null);
+    tabItems.forEach(function (item) {
+      var label = getGroupLabel(item, groupMode);
+      if (!grouped[label]) {
+        grouped[label] = [];
+        defaultOrder.push(label);
+      }
+      grouped[label].push(item);
+    });
+    var order = applyGroupOrder(defaultOrder, grouped, payload);
+    var secRows = [];
+    order.forEach(function (label, idx) {
+      var groupItems = grouped[label];
+      var key = (tabKey ? tabKey + ':' : '') + groupMode + ':' + label;
+      var isCollapsed = !!collapsedGroups[key];
+
+      var secRow = mk('div', 'rt-sec-row');
+      secRows.push(secRow);
+      var secBtn = mk('button', 'rt-sec-head');
+      secBtn.type = 'button';
+      secBtn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+      secBtn.appendChild(mk('span', 'rt-sec-label', (isCollapsed ? '▸ ' : '▾ ') + label));
+      secBtn.appendChild(mk('span', 'rt-sec-count', '(' + groupItems.length + ')'));
+      secBtn.addEventListener('click', function () {
+        collapsedGroups[key] = !collapsedGroups[key];
+        renderWidget(lastPushMap);
+      });
+      secRow.appendChild(secBtn);
+
+      if (order.length > 1 && groupMode === 'list') {
+        var dragHandle = mk('button', 'rt-sec-drag', '⋮⋮');
+        dragHandle.type = 'button';
+        dragHandle.setAttribute('aria-label', 'Reordenar categoria: ' + label);
+        dragHandle.addEventListener('keydown', function (ev) {
+          if (!ev) return;
+          var targetLocal = -1;
+          if (ev.key === 'ArrowUp' && idx > 0) targetLocal = idx - 1;
+          else if (ev.key === 'ArrowDown' && idx < order.length - 1) targetLocal = idx + 1;
+          if (targetLocal >= 0) {
+            if (typeof ev.preventDefault === 'function') ev.preventDefault();
+            var gOrder = globalOrder || order;
+            var gFrom = gOrder.indexOf(order[idx]);
+            var gTo = gOrder.indexOf(order[targetLocal]);
+            if (gFrom >= 0 && gTo >= 0 && gFrom !== gTo) {
+              commitReorder(gOrder, gFrom, gTo, payload);
+            }
+          }
+        });
+        dragHandle.addEventListener('pointerdown', function (ev) {
+          if (ev && typeof ev.button === 'number' && ev.button !== 0) return;
+          if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+          if (dragState) finishDrag(false);
+          var pid = ev ? ev.pointerId : undefined;
+          if (typeof dragHandle.setPointerCapture === 'function' && pid !== undefined) {
+            try { dragHandle.setPointerCapture(pid); } catch (_) {}
+          }
+          if (pagerEl && pagerEl.classList) {
+            pagerEl.classList.add('dragging-lock');
+          }
+          dragState = {
+            pointerId: pid,
+            fromIdx: idx,
+            targetIdx: idx,
+            handle: dragHandle,
+            secRows: secRows,
+            order: order,
+            globalOrder: globalOrder || order,
+            pagerEl: pagerEl || null,
+            payload: payload
+          };
+          secRow.classList.add('dragging');
+        });
+        dragHandle.addEventListener('pointermove', handleDragMove);
+        dragHandle.addEventListener('pointerup', function (ev) {
+          if (dragState && dragState.pointerId !== undefined && ev && ev.pointerId !== undefined && ev.pointerId !== dragState.pointerId) return;
+          finishDrag(true);
+        });
+        dragHandle.addEventListener('pointercancel', function (ev) {
+          if (dragState && dragState.pointerId !== undefined && ev && ev.pointerId !== undefined && ev.pointerId !== dragState.pointerId) return;
+          finishDrag(false);
+        });
+        dragHandle.addEventListener('lostpointercapture', function (ev) {
+          if (dragState && dragState.pointerId !== undefined && ev && ev.pointerId !== undefined && ev.pointerId !== dragState.pointerId) return;
+          finishDrag(false);
+        });
+        secRow.appendChild(dragHandle);
+      }
+      list.appendChild(secRow);
+
+      if (!isCollapsed) {
+        groupItems.forEach(function (item) { list.appendChild(renderTaskRow(item, showProjectInSub)); });
+      }
+    });
+    return list;
+  }
+
   function renderWidget(pushMap) {
     if (dragState) finishDrag(false);
+    if (pagerScrollTimer) {
+      clearTimeout(pagerScrollTimer);
+      pagerScrollTimer = null;
+    }
     lastPushMap = (pushMap && typeof pushMap === 'object') ? pushMap : {};
-    var prevList = typeof root.querySelector === 'function' ? root.querySelector('.rt-list') : null;
-    var prevScroll = prevList ? prevList.scrollTop : 0;
+    if (typeof root.querySelectorAll === 'function') {
+      var prevLists = root.querySelectorAll('.rt-list');
+      for (var pl = 0; pl < prevLists.length; pl++) {
+        var tk = (typeof prevLists[pl].getAttribute === 'function' && prevLists[pl].getAttribute('data-tab-key')) || '__single__';
+        scrollTopByTab[tk] = prevLists[pl].scrollTop || 0;
+      }
+    } else if (typeof root.querySelector === 'function') {
+      var prevList = root.querySelector('.rt-list');
+      if (prevList) scrollTopByTab['__single__'] = prevList.scrollTop || 0;
+    }
     clear(root);
 
     var entry = lastPushMap[PUSH_KEY];
@@ -861,99 +1127,122 @@
       return;
     }
 
-    // Lista rolável com agrupamento colapsável opcional
-    var list = mk('div', 'rt-list');
+    // Lista rolável (única ou separada por projetos com abas + swipe horizontal)
     var groupMode = resolveGroupMode();
-    if (groupMode === 'none') {
-      items.forEach(function (item) { list.appendChild(renderTaskRow(item)); });
+    var globalOrder = buildGlobalCategoryOrder(items, groupMode, payload);
+    var projectTabs = resolveProjectTabs(items);
+
+    if (!projectTabs) {
+      var singleList = renderItemsList(items, groupMode, payload, '', globalOrder, null, false);
+      root.appendChild(singleList);
+      if (scrollTopByTab['__single__'] > 0) singleList.scrollTop = scrollTopByTab['__single__'];
     } else {
-      var defaultOrder = [];
-      var grouped = Object.create(null);
-      items.forEach(function (item) {
-        var label = getGroupLabel(item, groupMode);
-        if (!grouped[label]) {
-          grouped[label] = [];
-          defaultOrder.push(label);
+      var activeIdx = 0;
+      if (activeProjectKey !== null) {
+        for (var ti = 0; ti < projectTabs.length; ti++) {
+          if (projectTabs[ti].key === activeProjectKey) {
+            activeIdx = ti;
+            break;
+          }
         }
-        grouped[label].push(item);
-      });
-      var order = applyGroupOrder(defaultOrder, grouped, payload);
-      var secRows = [];
-      order.forEach(function (label, idx) {
-        var groupItems = grouped[label];
-        var key = groupMode + ':' + label;
-        var isCollapsed = !!collapsedGroups[key];
+      }
+      activeProjectKey = projectTabs[activeIdx].key;
 
-        var secRow = mk('div', 'rt-sec-row');
-        secRows.push(secRow);
-        var secBtn = mk('button', 'rt-sec-head');
-        secBtn.type = 'button';
-        secBtn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
-        secBtn.appendChild(mk('span', 'rt-sec-label', (isCollapsed ? '▸ ' : '▾ ') + label));
-        secBtn.appendChild(mk('span', 'rt-sec-count', '(' + groupItems.length + ')'));
-        secBtn.addEventListener('click', function () {
-          collapsedGroups[key] = !collapsedGroups[key];
-          renderWidget(lastPushMap);
+      var tabsBar = mk('div', 'rt-tabs');
+      tabsBar.setAttribute('role', 'tablist');
+      tabsBar.setAttribute('aria-label', 'Projetos');
+      var pager = mk('div', 'rt-pager');
+      var tabBtns = [];
+
+      function setActiveTab(idx, scrollPager) {
+        if (idx < 0 || idx >= projectTabs.length) return;
+        activeIdx = idx;
+        activeProjectKey = projectTabs[idx].key;
+        tabBtns.forEach(function (btn, bi) {
+          var isAct = bi === idx;
+          if (btn.classList) {
+            if (isAct) btn.classList.add('active');
+            else btn.classList.remove('active');
+          }
+          btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
         });
-        secRow.appendChild(secBtn);
-
-        if (order.length > 1 && groupMode === 'list') {
-          var dragHandle = mk('button', 'rt-sec-drag', '⋮⋮');
-          dragHandle.type = 'button';
-          dragHandle.setAttribute('aria-label', 'Reordenar categoria: ' + label);
-          dragHandle.addEventListener('keydown', function (ev) {
-            if (!ev) return;
-            if (ev.key === 'ArrowUp' && idx > 0) {
-              if (typeof ev.preventDefault === 'function') ev.preventDefault();
-              commitReorder(order, idx, idx - 1, payload);
-            } else if (ev.key === 'ArrowDown' && idx < order.length - 1) {
-              if (typeof ev.preventDefault === 'function') ev.preventDefault();
-              commitReorder(order, idx, idx + 1, payload);
-            }
-          });
-          dragHandle.addEventListener('pointerdown', function (ev) {
-            if (ev && typeof ev.button === 'number' && ev.button !== 0) return;
-            if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
-            if (dragState) finishDrag(false);
-            var pid = ev ? ev.pointerId : undefined;
-            if (typeof dragHandle.setPointerCapture === 'function' && pid !== undefined) {
-              try { dragHandle.setPointerCapture(pid); } catch (_) {}
-            }
-            dragState = {
-              pointerId: pid,
-              fromIdx: idx,
-              targetIdx: idx,
-              handle: dragHandle,
-              secRows: secRows,
-              order: order,
-              payload: payload
-            };
-            secRow.classList.add('dragging');
-          });
-          dragHandle.addEventListener('pointermove', handleDragMove);
-          dragHandle.addEventListener('pointerup', function (ev) {
-            if (dragState && dragState.pointerId !== undefined && ev && ev.pointerId !== undefined && ev.pointerId !== dragState.pointerId) return;
-            finishDrag(true);
-          });
-          dragHandle.addEventListener('pointercancel', function (ev) {
-            if (dragState && dragState.pointerId !== undefined && ev && ev.pointerId !== undefined && ev.pointerId !== dragState.pointerId) return;
-            finishDrag(false);
-          });
-          dragHandle.addEventListener('lostpointercapture', function (ev) {
-            if (dragState && dragState.pointerId !== undefined && ev && ev.pointerId !== undefined && ev.pointerId !== dragState.pointerId) return;
-            finishDrag(false);
-          });
-          secRow.appendChild(dragHandle);
+        var actBtn = tabBtns[idx];
+        if (actBtn && typeof actBtn.scrollIntoView === 'function') {
+          try { actBtn.scrollIntoView({ inline: 'nearest', block: 'nearest' }); } catch (_) {}
         }
-        list.appendChild(secRow);
-
-        if (!isCollapsed) {
-          groupItems.forEach(function (item) { list.appendChild(renderTaskRow(item)); });
+        if (scrollPager && pager.clientWidth > 0) {
+          var targetLeft = idx * pager.clientWidth;
+          ignorePagerScrollUntil = Date.now() + 350;
+          if (typeof pager.scrollTo === 'function') {
+            try { pager.scrollTo({ left: targetLeft, behavior: 'smooth' }); }
+            catch (_) { pager.scrollLeft = targetLeft; }
+          } else {
+            pager.scrollLeft = targetLeft;
+          }
         }
+      }
+
+      projectTabs.forEach(function (tab, idx) {
+        var btn = mk('button', 'rt-tab' + (idx === activeIdx ? ' active' : ''));
+        btn.type = 'button';
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-selected', idx === activeIdx ? 'true' : 'false');
+        btn.setAttribute('data-tab-key', tab.key);
+        btn.appendChild(mk('span', 'rt-tab-name', tab.label));
+        btn.appendChild(mk('span', 'rt-tab-count', String(tab.items.length)));
+        btn.addEventListener('click', function () {
+          setActiveTab(idx, true);
+        });
+        tabBtns.push(btn);
+        tabsBar.appendChild(btn);
+
+        var page = mk('div', 'rt-page');
+        page.setAttribute('role', 'tabpanel');
+        page.setAttribute('data-tab-key', tab.key);
+        var tabList = renderItemsList(
+          tab.items,
+          groupMode,
+          payload,
+          tab.key,
+          globalOrder,
+          pager,
+          tab.key === '__all__'
+        );
+        page.appendChild(tabList);
+        if (scrollTopByTab[tab.key] > 0) tabList.scrollTop = scrollTopByTab[tab.key];
+        pager.appendChild(page);
       });
+
+      function syncTabFromScroll() {
+        if (!pager.clientWidth || pager.clientWidth <= 0) return;
+        var nextIdx = Math.max(0, Math.min(projectTabs.length - 1, Math.round((pager.scrollLeft || 0) / pager.clientWidth)));
+        if (nextIdx !== activeIdx) {
+          setActiveTab(nextIdx, false);
+        }
+      }
+
+      pager.addEventListener('scroll', function () {
+        if (Date.now() < ignorePagerScrollUntil) return;
+        if (pagerScrollTimer) clearTimeout(pagerScrollTimer);
+        pagerScrollTimer = setTimeout(function () {
+          pagerScrollTimer = null;
+          syncTabFromScroll();
+        }, 60);
+      });
+
+      root.appendChild(tabsBar);
+      root.appendChild(pager);
+
+      if (activeIdx > 0) {
+        var restoreLeft = function () {
+          if (pager.clientWidth > 0) pager.scrollLeft = activeIdx * pager.clientWidth;
+        };
+        restoreLeft();
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(restoreLeft);
+        }
+      }
     }
-    root.appendChild(list);
-    if (prevScroll > 0) list.scrollTop = prevScroll;
 
     // Rodapé de truncamento (por fonte em variantes filtradas)
     var omitted = WIDGET_CONFIG.source === 'all'

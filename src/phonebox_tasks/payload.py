@@ -19,6 +19,7 @@ MAX_PAYLOAD_BYTES = 49_152  # 48 KiB (margem sobre 64 KiB do PushStore)
 MAX_TITLE_CHARS = 120
 MAX_SUBTITLE_CHARS = 80
 MAX_GROUP_CHARS = 48
+MAX_PROJECT_CHARS = 48
 PUSH_TIMEOUT_S = 5
 
 
@@ -162,15 +163,20 @@ def build_push_payload(
         subtitle, s_cut = _truncate_text(str(item.get("subtitle") or ""), MAX_SUBTITLE_CHARS)
         raw_group = item.get("group")
         raw_list_title = item.get("list_title")
+        raw_project = item.get("project")
         group = None
         list_title = None
+        project = None
         g_cut = False
         l_cut = False
+        p_cut = False
         if raw_group is not None:
             group, g_cut = _truncate_text(str(raw_group), MAX_GROUP_CHARS)
         if raw_list_title is not None:
             list_title, l_cut = _truncate_text(str(raw_list_title), MAX_GROUP_CHARS)
-        if t_cut or s_cut or g_cut or l_cut:
+        if raw_project is not None:
+            project, p_cut = _truncate_text(str(raw_project), MAX_PROJECT_CHARS)
+        if t_cut or s_cut or g_cut or l_cut or p_cut:
             truncated = True
 
         entry: dict[str, Any] = {
@@ -183,6 +189,8 @@ def build_push_payload(
             entry["group"] = group
         if list_title is not None:
             entry["list_title"] = list_title
+        if project is not None:
+            entry["project"] = project
         public_items.append(entry)
 
     category_order_out: dict[str, list[str]] = {}

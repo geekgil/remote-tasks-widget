@@ -208,3 +208,90 @@ def test_azure_fetch_resolves_parent_titles_in_single_batch() -> None:
     assert tasks[0].group == "Fase 2 - Desenvolvimento"
     assert tasks[0].list_title == "Fase 2 - Desenvolvimento"
     assert tasks[1].list_title == "Fase 2 - Desenvolvimento"
+    assert tasks[0].project == "Meu Projeto"
+
+
+def test_azure_resolves_grandparent_project_and_falls_back_to_team_project() -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+        wiql = cmd[cmd.index("--wiql") + 1]
+        if "[System.AssignedTo] = @me" in wiql:
+            return subprocess.CompletedProcess(
+                args=cmd,
+                returncode=0,
+                stdout=json.dumps(
+                    [
+                        {
+                            "id": 301,
+                            "fields": {
+                                "System.Id": 301,
+                                "System.Title": "Implementar endpoint",
+                                "System.State": "Active",
+                                "System.WorkItemType": "Task",
+                                "System.TeamProject": "Equipe Principal",
+                                "System.Parent": 201,
+                            },
+                        },
+                        {
+                            "id": 302,
+                            "fields": {
+                                "System.Id": 302,
+                                "System.Title": "Escrever testes",
+                                "System.State": "Active",
+                                "System.WorkItemType": "Task",
+                                "System.TeamProject": "Equipe Principal",
+                                "System.Parent": 202,
+                            },
+                        },
+                        {
+                            "id": 303,
+                            "fields": {
+                                "System.Id": 303,
+                                "System.Title": "Ajuste avulso",
+                                "System.State": "Active",
+                                "System.WorkItemType": "Task",
+                                "System.TeamProject": "Equipe Principal",
+                                "System.Parent": 203,
+                            },
+                        },
+                    ]
+                ),
+                stderr="",
+            )
+        if "201, 202, 203" in wiql:
+            return subprocess.CompletedProcess(
+                args=cmd,
+                returncode=0,
+                stdout=json.dumps(
+                    [
+                        {"id": 201, "fields": {"System.Id": 201, "System.Title": "Fase 2 - Dev", "System.Parent": 101}},
+                        {"id": 202, "fields": {"System.Id": 202, "System.Title": "Fase 2 - Dev", "System.Parent": 102}},
+                        {"id": 203, "fields": {"System.Id": 203, "System.Title": "Sem avô"}},
+                    ]
+                ),
+                stderr="",
+            )
+        assert "101, 102" in wiql
+        return subprocess.CompletedProcess(
+            args=cmd,
+            returncode=0,
+            stdout=json.dumps(
+                [
+                    {"id": 101, "fields": {"System.Id": 101, "System.Title": "Projeto Alpha"}},
+                    {"id": 102, "fields": {"System.Id": 102, "System.Title": "Projeto Beta"}},
+                ]
+            ),
+            stderr="",
+        )
+
+    cfg = AzureConfig(org_url="https://sua-org.visualstudio.com", include_work_item_types=("Task",))
+    tasks = AzureConnector(cfg, runner=fake_run).fetch()
+
+    assert len(calls) == 3  # query principal + lote pais + lote avós
+    assert [(t.real_id, t.list_title, t.project) for t in tasks] == [
+        ("301", "Fase 2 - Dev", "Projeto Alpha"),
+        ("302", "Fase 2 - Dev", "Projeto Beta"),
+        ("303", "Sem avô", "Equipe Principal"),
+    ]
